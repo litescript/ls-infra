@@ -1,0 +1,57 @@
+---
+- name: Verify supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == "Debian"
+      - ansible_facts.distribution_major_version == "13"
+
+- name: Ensure APT keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy verified Plex repository signing key
+  ansible.builtin.copy:
+    src: plexmediaserver.v2.gpg
+    dest: /etc/apt/keyrings/plexmediaserver.v2.gpg
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure Plex APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/plexmediaserver.list
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      deb [signed-by=/etc/apt/keyrings/plexmediaserver.v2.gpg] https://repo.plex.tv/deb/ public main
+  register: plex_repository
+
+- name: Refresh APT cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: "{{ 0 if plex_repository.changed else 3600 }}"
+
+- name: Install NVIDIA transcoding libraries
+  ansible.builtin.apt:
+    name: "{{ plex_nvidia_packages }}"
+    state: present
+  when: plex_hardware_transcoding | bool
+
+- name: Install Plex Media Server
+  ansible.builtin.apt:
+    name: "plexmediaserver>={{ plex_minimum_version }}"
+    state: present
+    policy_rc_d: 101
+    allow_downgrade: false
+    fail_on_autoremove: true
+
+- name: Configure Plex service state
+  ansible.builtin.systemd_service:
+    name: plexmediaserver
+    enabled: "{{ plex_service_enabled }}"
+    state: "{{ plex_service_state }}"

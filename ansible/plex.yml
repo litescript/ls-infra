@@ -8,3 +8,5 @@
     - linux_baseline
     - qemu_guest
     - nvidia_driver
+    - nfs_client
+    - plex
