@@ -1,0 +1,11 @@
+---
+- name: Configure Tailscale exit node
+  hosts: tailscale-exit
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - qemu_guest
+    - ufw
+    - tailscale

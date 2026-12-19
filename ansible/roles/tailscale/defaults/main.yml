@@ -1,0 +1,9 @@
+---
+tailscale_minimum_version: "1.104.7"
+
+tailscale_service_enabled: true
+tailscale_service_state: started
+
+tailscale_enable_forwarding: false
+
+tailscale_state_dir: /var/lib/tailscale
