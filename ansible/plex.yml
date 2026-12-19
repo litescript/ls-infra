@@ -1,0 +1,10 @@
+---
+- name: Configure Plex media server
+  hosts: plex
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - qemu_guest
+    - nvidia_driver

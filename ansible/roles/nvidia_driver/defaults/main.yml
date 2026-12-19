@@ -1,0 +1,7 @@
+---
+nvidia_driver_packages:
+  - linux-headers-amd64
+  - "linux-headers-{{ ansible_facts.kernel }}"
+  - nvidia-driver
+  - nvidia-smi
+  - firmware-misc-nonfree

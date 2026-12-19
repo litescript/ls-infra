@@ -1,0 +1,21 @@
+---
+- name: Verify QEMU virtualization
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.virtualization_role == "guest"
+      - ansible_facts.virtualization_type in ["kvm", "qemu"]
+    fail_msg: This role requires a QEMU virtual machine.
+
+- name: Install QEMU guest packages
+  ansible.builtin.apt:
+    name:
+      - qemu-guest-agent
+      - pciutils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure QEMU guest agent is running
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started

@@ -1,0 +1,9 @@
+---
+- name: Configure Debian virtual machines
+  hosts: debian_vms
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - qemu_guest
