@@ -8,3 +8,7 @@
     - role: proxmox_network
       tags:
         - network
+
+    - role: proxmox_storage
+      tags:
+        - storage

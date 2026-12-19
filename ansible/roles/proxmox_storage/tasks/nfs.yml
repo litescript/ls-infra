@@ -1,0 +1,80 @@
+---
+- name: Validate desired NFS storage definition
+  ansible.builtin.assert:
+    that:
+      - desired_storage.storage is match('^[a-zA-Z][a-zA-Z0-9_-]*$')
+      - desired_storage.server | length > 0
+      - desired_storage.export.startswith('/')
+      - desired_storage.path.startswith('/mnt/pve/')
+      - desired_storage.content | length > 0
+      - desired_storage.options | length > 0
+    fail_msg: "Invalid NFS storage definition."
+
+- name: Find existing storage definition
+  ansible.builtin.set_fact:
+    proxmox_storage_matches: >-
+      {{ proxmox_storage_existing
+         | selectattr('storage', 'equalto', desired_storage.storage)
+         | list }}
+
+- name: Require unambiguous storage identity
+  ansible.builtin.assert:
+    that:
+      - proxmox_storage_matches | length <= 1
+
+- name: Compare existing storage with desired configuration
+  when: proxmox_storage_matches | length == 1
+  block:
+    - name: Record existing storage definition
+      ansible.builtin.set_fact:
+        proxmox_storage_current: "{{ proxmox_storage_matches[0] }}"
+
+    - name: Require existing storage to match desired configuration
+      ansible.builtin.assert:
+        that:
+          - proxmox_storage_current.type == 'nfs'
+          - proxmox_storage_current.server == desired_storage.server
+          - proxmox_storage_current.export == desired_storage.export
+          - proxmox_storage_current.path == desired_storage.path
+          - >-
+            (proxmox_storage_current.content.split(',') | sort)
+            == (desired_storage.content.split(',') | sort)
+          - >-
+            ((proxmox_storage_current.options | default('')).split(',') | sort)
+            == (desired_storage.options.split(',') | sort)
+          - >-
+            (proxmox_storage_current['prune-backups'] | default(''))
+            == (desired_storage.prune_backups | default(''))
+          - not (proxmox_storage_current.disable | default(false) | bool)
+        fail_msg: |
+          Storage configuration differs for {{ desired_storage.storage }}.
+          Existing: {{ proxmox_storage_current }}
+          Desired: {{ desired_storage }}
+          Automatic modification is prohibited.
+        success_msg: "Storage {{ desired_storage.storage }} matches desired configuration."
+
+- name: Report missing storage
+  ansible.builtin.debug:
+    msg: "Storage {{ desired_storage.storage }} needs to be created."
+  when: proxmox_storage_matches | length == 0
+
+- name: Create missing NFS storage when explicitly requested
+  ansible.builtin.command:
+    argv: >-
+      {{ [
+        'pvesm', 'add', 'nfs', desired_storage.storage,
+        '--server', desired_storage.server,
+        '--export', desired_storage.export,
+        '--path', desired_storage.path,
+        '--content', desired_storage.content,
+        '--options', desired_storage.options
+      ] + (
+        ['--prune-backups', desired_storage.prune_backups]
+        if desired_storage.prune_backups is defined
+        else []
+      ) }}
+  when:
+    - proxmox_storage_matches | length == 0
+    - proxmox_storage_deploy | bool
+    - not ansible_check_mode
+  changed_when: true

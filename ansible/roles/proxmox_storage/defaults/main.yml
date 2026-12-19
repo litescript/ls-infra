@@ -1,0 +1,3 @@
+---
+proxmox_storage_nfs: []
+proxmox_storage_deploy: false

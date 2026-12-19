@@ -6,3 +6,12 @@ proxmox_network_management_address: "192.0.2.20/24"
 proxmox_network_management_gateway: "192.0.2.1"
 
 proxmox_network_lab_enabled: false
+
+proxmox_storage_nfs:
+  - storage: nas-backups
+    server: "192.0.2.30"
+    export: /backups
+    path: /mnt/pve/nas-backups
+    content: backup
+    options: "hard,timeo=600,retrans=2"
+    prune_backups: "keep-all=1"

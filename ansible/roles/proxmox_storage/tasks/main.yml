@@ -1,0 +1,32 @@
+---
+- name: Read existing Proxmox storage configuration
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - /storage
+      - --output-format
+      - json
+  register: proxmox_storage_existing_raw
+  changed_when: false
+  check_mode: false
+
+- name: Parse existing storage configuration
+  ansible.builtin.set_fact:
+    proxmox_storage_existing: >-
+      {{ proxmox_storage_existing_raw.stdout | from_json }}
+
+- name: Require unique desired storage identifiers
+  ansible.builtin.assert:
+    that:
+      - >-
+        (proxmox_storage_nfs | map(attribute='storage') | unique | length)
+        == (proxmox_storage_nfs | length)
+    fail_msg: "Duplicate storage identifiers in desired configuration."
+
+- name: Evaluate desired NFS storage definitions
+  ansible.builtin.include_tasks: nfs.yml
+  loop: "{{ proxmox_storage_nfs }}"
+  loop_control:
+    loop_var: desired_storage
+    label: "{{ desired_storage.storage }}"
