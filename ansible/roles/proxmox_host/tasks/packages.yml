@@ -1,0 +1,13 @@
+---
+- name: Refresh APT package metadata
+  ansible.builtin.apt:
+    update_cache: true
+    update_cache_retries: 3
+
+- name: Install hypervisor administration packages
+  ansible.builtin.apt:
+    name: "{{ proxmox_host_packages }}"
+    state: present
+    install_recommends: false
+    allow_downgrade: false
+    fail_on_autoremove: true

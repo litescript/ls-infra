@@ -1,0 +1,28 @@
+---
+- name: Validate Debian release
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_major_version'] == proxmox_host_expected_debian_major
+      - ansible_facts['distribution_release'] == proxmox_host_expected_debian_codename
+    fail_msg: "Unexpected Debian release. Refusing to configure Proxmox."
+
+- name: Read installed Proxmox version
+  ansible.builtin.command:
+    argv:
+      - pveversion
+  register: proxmox_host_version
+  changed_when: false
+  check_mode: false
+
+- name: Validate Proxmox major version
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_version.stdout.startswith('pve-manager/' + proxmox_host_expected_pve_major + '.')
+    fail_msg: "Unexpected Proxmox version. Refusing to modify host configuration."
+
+- name: Validate repository channel
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_repository_channel in ['enterprise', 'no-subscription']
+    fail_msg: "Unsupported Proxmox repository channel."

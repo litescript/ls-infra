@@ -1,0 +1,56 @@
+---
+- name: Inspect effective APT repository targets
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - apt-get
+      - indextargets
+      - --no-release-info
+      - --format
+      - "$(SOURCESENTRY)|$(RELEASE)"
+  register: proxmox_host_apt_targets
+  changed_when: false
+  check_mode: false
+
+- name: Require repository targets to exist
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_apt_targets.stdout_lines | length > 0
+    fail_msg: "No effective APT repository targets found."
+
+- name: Reject unexpected repository releases
+  ansible.builtin.assert:
+    that:
+      - item.split('|') | last in proxmox_host_allowed_apt_suites
+    fail_msg: "Unexpected APT repository target: {{ item }}"
+  loop: "{{ proxmox_host_apt_targets.stdout_lines | unique }}"
+
+- name: Inspect main APT preferences file
+  ansible.builtin.stat:
+    path: /etc/apt/preferences
+  register: proxmox_host_apt_preferences
+
+- name: Inspect APT preferences directory
+  ansible.builtin.find:
+    paths: /etc/apt/preferences.d
+    file_type: any
+    hidden: true
+    recurse: false
+  register: proxmox_host_apt_preferences_files
+
+- name: Reject unexpected APT package pinning
+  ansible.builtin.assert:
+    that:
+      - not proxmox_host_apt_preferences.stat.exists
+      - proxmox_host_apt_preferences_files.matched == 0
+    fail_msg: >-
+      Unexpected APT preferences detected.
+      Review package pinning manually before continuing.
+
+- name: Check for broken package dependencies
+  ansible.builtin.command:
+    argv:
+      - apt-get
+      - check
+  changed_when: false
+  check_mode: false

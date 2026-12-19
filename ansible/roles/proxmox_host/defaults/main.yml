@@ -1,0 +1,29 @@
+---
+proxmox_host_expected_debian_major: '13'
+proxmox_host_expected_debian_codename: trixie
+proxmox_host_expected_pve_major: '9'
+
+proxmox_host_repository_channel: no-subscription
+
+proxmox_host_packages:
+  - curl
+  - jq
+  - vim
+  - tmux
+  - htop
+  - smartmontools
+  - nvme-cli
+  - pciutils
+  - ethtool
+  - dnsutils
+  - tcpdump
+  - rsync
+  - sqlite3
+  - zstd
+
+proxmox_host_ceph_enabled: false
+
+proxmox_host_allowed_apt_suites:
+  - trixie
+  - trixie-updates
+  - trixie-security

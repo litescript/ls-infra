@@ -1,0 +1,12 @@
+---
+- name: Validate hypervisor
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Configure package repositories
+  ansible.builtin.import_tasks: repositories.yml
+
+- name: Validate effective APT configuration
+  ansible.builtin.import_tasks: apt_guard.yml
+
+- name: Install administration packages
+  ansible.builtin.import_tasks: packages.yml

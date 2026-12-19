@@ -13,5 +13,6 @@ linux_baseline_admin_passwordless_sudo: false
 
 linux_baseline_packages:
   - sudo
+  - git
   - openssh-server
   - ca-certificates
