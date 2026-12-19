@@ -1,0 +1,8 @@
+---
+proxmox_network_lan_mac: "02:00:00:00:00:01"
+proxmox_network_wan_mac: "02:00:00:00:00:02"
+
+proxmox_network_management_address: "192.0.2.20/24"
+proxmox_network_management_gateway: "192.0.2.1"
+
+proxmox_network_lab_enabled: false

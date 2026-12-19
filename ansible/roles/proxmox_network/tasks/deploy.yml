@@ -1,0 +1,32 @@
+---
+- name: Check for pending Proxmox network configuration
+  ansible.builtin.stat:
+    path: /etc/network/interfaces.new
+  register: proxmox_network_pending
+
+- name: Reject pending network changes
+  ansible.builtin.assert:
+    that:
+      - not proxmox_network_pending.stat.exists
+    fail_msg: >-
+      Pending Proxmox network changes exist.
+      Review /etc/network/interfaces.new before continuing.
+
+- name: Deploy validated network configuration
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    validate: '/usr/sbin/ifquery -i %s -a'
+  register: proxmox_network_deployment
+
+- name: Report configuration deployment
+  ansible.builtin.debug:
+    msg:
+      - "Configuration changed: {{ proxmox_network_deployment.changed }}"
+      - "Backup: {{ proxmox_network_deployment.backup_file | default('none') }}"
+      - "Networking has NOT been reloaded."
+      - "Review and activate manually from the physical console."

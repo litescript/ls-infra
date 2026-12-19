@@ -1,0 +1,46 @@
+---
+- name: Validate network configuration variables
+  ansible.builtin.assert:
+    that:
+      - proxmox_network_lan_mac is match('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+      - proxmox_network_wan_mac is match('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+      - (proxmox_network_lan_mac | lower) != (proxmox_network_wan_mac | lower)
+      - proxmox_network_management_address | length > 0
+      - proxmox_network_management_gateway | length > 0
+      - proxmox_network_lan_bridge is match('^vmbr[0-9]+$')
+      - proxmox_network_wan_bridge is match('^vmbr[0-9]+$')
+      - proxmox_network_lab_bridge is match('^vmbr[0-9]+$')
+      - >-
+        ([proxmox_network_lan_bridge,
+          proxmox_network_wan_bridge,
+          proxmox_network_lab_bridge] | unique | length) == 3
+    fail_msg: "Invalid network configuration. Refusing to continue."
+
+- name: Validate management IPv4 address and gateway
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |
+        import ipaddress
+        import sys
+
+        interface = ipaddress.IPv4Interface(sys.argv[1])
+        gateway = ipaddress.IPv4Address(sys.argv[2])
+
+        if gateway not in interface.network:
+            sys.exit("Gateway is outside the management subnet")
+
+        if gateway == interface.ip:
+            sys.exit("Gateway equals the management address")
+
+        for address in (interface.ip, gateway):
+            if address in (interface.network.network_address,
+                           interface.network.broadcast_address):
+                sys.exit("Invalid host address")
+
+        print(f"Management: {interface}, gateway: {gateway}")
+      - "{{ proxmox_network_management_address }}"
+      - "{{ proxmox_network_management_gateway }}"
+  changed_when: false
+  check_mode: false

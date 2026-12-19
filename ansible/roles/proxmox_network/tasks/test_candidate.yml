@@ -1,0 +1,35 @@
+---
+- name: Create temporary network configuration
+  ansible.builtin.tempfile:
+    state: file
+    suffix: .interfaces
+  register: proxmox_network_candidate
+
+- name: Test candidate network configuration
+  block:
+    - name: Render and validate temporary candidate
+      ansible.builtin.template:
+        src: interfaces.j2
+        dest: "{{ proxmox_network_candidate.path }}"
+        mode: '0600'
+        validate: '/usr/sbin/ifquery -i %s -a'
+
+    - name: Inspect parsed interface configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/ifquery
+          - -i
+          - "{{ proxmox_network_candidate.path }}"
+          - -a
+      register: proxmox_network_parsed
+      changed_when: false
+
+    - name: Report parsed configuration
+      ansible.builtin.debug:
+        var: proxmox_network_parsed.stdout_lines
+
+  always:
+    - name: Remove temporary candidate
+      ansible.builtin.file:
+        path: "{{ proxmox_network_candidate.path }}"
+        state: absent

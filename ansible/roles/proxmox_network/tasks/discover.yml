@@ -1,0 +1,45 @@
+---
+- name: Discover physical network interfaces
+  ansible.builtin.shell: |
+    for nic in /sys/class/net/*; do
+      if [ -e "$nic/device" ]; then
+        printf '%s %s\n' "$(basename "$nic")" "$(cat "$nic/address")"
+      fi
+    done
+  args:
+    executable: /bin/bash
+  register: proxmox_network_physical_interfaces
+  changed_when: false
+  check_mode: false
+
+- name: Identify matching LAN and WAN interfaces
+  ansible.builtin.set_fact:
+    proxmox_network_lan_matches: >-
+      {{ proxmox_network_physical_interfaces.stdout_lines
+         | select('search', ' ' + (proxmox_network_lan_mac | lower) + '$')
+         | list }}
+    proxmox_network_wan_matches: >-
+      {{ proxmox_network_physical_interfaces.stdout_lines
+         | select('search', ' ' + (proxmox_network_wan_mac | lower) + '$')
+         | list }}
+
+- name: Require exactly one matching physical interface per network
+  ansible.builtin.assert:
+    that:
+      - proxmox_network_lan_matches | length == 1
+      - proxmox_network_wan_matches | length == 1
+      - proxmox_network_lan_matches != proxmox_network_wan_matches
+    fail_msg: >-
+      Unable to uniquely identify LAN and WAN interfaces.
+      Discovered: {{ proxmox_network_physical_interfaces.stdout_lines }}
+
+- name: Record resolved interface names
+  ansible.builtin.set_fact:
+    proxmox_network_lan_interface: "{{ proxmox_network_lan_matches[0].split()[0] }}"
+    proxmox_network_wan_interface: "{{ proxmox_network_wan_matches[0].split()[0] }}"
+
+- name: Report resolved network topology
+  ansible.builtin.debug:
+    msg:
+      - "LAN: {{ proxmox_network_lan_interface }} -> {{ proxmox_network_lan_bridge }}"
+      - "WAN: {{ proxmox_network_wan_interface }} -> {{ proxmox_network_wan_bridge }}"

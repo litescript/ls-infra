@@ -1,0 +1,20 @@
+---
+- name: Validate network configuration
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Discover physical network interfaces
+  ansible.builtin.import_tasks: discover.yml
+
+- name: Preview proposed network configuration
+  ansible.builtin.debug:
+    msg: "{{ lookup('ansible.builtin.template', 'interfaces.j2') }}"
+
+- name: Deploy network configuration when explicitly requested
+  ansible.builtin.import_tasks: deploy.yml
+  when: proxmox_network_deploy | bool
+
+- name: Test candidate configuration when explicitly requested
+  ansible.builtin.import_tasks: test_candidate.yml
+  when:
+    - proxmox_network_test_candidate | bool
+    - not ansible_check_mode

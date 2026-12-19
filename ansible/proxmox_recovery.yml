@@ -1,0 +1,10 @@
+---
+- name: Configure foundational Proxmox infrastructure
+  hosts: bootstrap
+  gather_facts: false
+  become: false
+
+  roles:
+    - role: proxmox_network
+      tags:
+        - network
