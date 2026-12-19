@@ -1,0 +1,8 @@
+---
+- name: Deploy Proxmox cloud images
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+
+  roles:
+    - proxmox_images

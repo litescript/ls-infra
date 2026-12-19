@@ -1,0 +1,34 @@
+---
+- name: Validate image definitions
+  ansible.builtin.assert:
+    that:
+      - item.filename is match('^[a-zA-Z0-9._-]+\.qcow2$')
+      - item.url is match('^https://')
+      - item.sha512 is match('^[a-f0-9]{128}$')
+  loop: "{{ proxmox_images }}"
+  loop_control:
+    label: "{{ item.filename }}"
+
+- name: Ensure image import directory exists
+  ansible.builtin.file:
+    path: "{{ proxmox_images_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: proxmox_images_deploy | bool
+
+- name: Download verified cloud images
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ proxmox_images_directory }}/{{ item.filename }}"
+    checksum: "sha512:{{ item.sha512 }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate_certs: true
+    timeout: 120
+  loop: "{{ proxmox_images }}"
+  loop_control:
+    label: "{{ item.filename }}"
+  when: proxmox_images_deploy | bool

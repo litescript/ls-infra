@@ -1,0 +1,4 @@
+---
+proxmox_images_deploy: false
+proxmox_images_directory: /var/lib/vz/import
+proxmox_images: []
