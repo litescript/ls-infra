@@ -1,0 +1,7 @@
+---
+- name: Validate VFIO hardware
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Deploy VFIO configuration
+  ansible.builtin.import_tasks: deploy.yml
+  when: proxmox_vfio_deploy | bool

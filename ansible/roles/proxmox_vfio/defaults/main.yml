@@ -1,0 +1,8 @@
+---
+proxmox_vfio_deploy: false
+proxmox_vfio_devices: []
+
+proxmox_vfio_modules:
+  - vfio
+  - vfio_iommu_type1
+  - vfio_pci

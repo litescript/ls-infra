@@ -1,0 +1,6 @@
+# Managed by Ansible - proxmox_vfio
+options vfio-pci ids={{ proxmox_vfio_devices | map(attribute='id') | join(',') }}
+
+# Ensure VFIO claims matching devices before competing drivers.
+softdep xhci_pci pre: vfio_pci
+softdep i2c_nvidia_gpu pre: vfio_pci

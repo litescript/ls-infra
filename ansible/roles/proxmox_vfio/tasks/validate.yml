@@ -1,0 +1,100 @@
+---
+- name: Validate VFIO device declarations
+  ansible.builtin.assert:
+    that:
+      - proxmox_vfio_devices | length > 0
+      - >-
+        (proxmox_vfio_devices | map(attribute='address') |
+        unique | list | length) == (proxmox_vfio_devices | length)
+      - >-
+        (proxmox_vfio_devices | map(attribute='id') |
+        unique | list | length) == (proxmox_vfio_devices | length)
+    fail_msg: "VFIO device declarations are empty or contain duplicates."
+
+- name: Validate PCI address and ID formats
+  ansible.builtin.assert:
+    that:
+      - item.address is match('^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$')
+      - item.id is match('^[0-9a-f]{4}:[0-9a-f]{4}$')
+  loop: "{{ proxmox_vfio_devices }}"
+  loop_control:
+    label: "{{ item.address }}"
+
+- name: Verify PCI devices and IOMMU isolation
+  ansible.builtin.shell: |
+    python3 - <<'PY'
+    import json
+    from pathlib import Path
+
+    devices = json.loads({{ proxmox_vfio_devices | to_json | quote }})
+    pci = Path("/sys/bus/pci/devices")
+    expected = {d["address"] for d in devices}
+
+    def pci_id(path):
+        vendor = (path / "vendor").read_text().strip()[2:]
+        device = (path / "device").read_text().strip()[2:]
+        return f"{vendor}:{device}"
+
+    for device in devices:
+        address = device["address"]
+        path = pci / address
+
+        if not path.exists():
+            raise SystemExit(f"Missing PCI device: {address}")
+
+        actual_id = pci_id(path)
+        if actual_id != device["id"]:
+            raise SystemExit(
+                f"{address}: expected {device['id']}, found {actual_id}"
+            )
+
+        matches = {
+            p.name for p in pci.iterdir()
+            if pci_id(p) == actual_id
+        }
+
+        if matches != {address}:
+            raise SystemExit(
+                f"PCI ID {actual_id} is not unique: {sorted(matches)}"
+            )
+
+        group = path / "iommu_group"
+        if not group.exists():
+            raise SystemExit(f"No IOMMU group for {address}")
+
+        members = {
+            p.name for p in (group / "devices").iterdir()
+        }
+
+        unexpected = members - expected
+        if unexpected:
+            raise SystemExit(
+                f"{address}: unexpected IOMMU members: {sorted(unexpected)}"
+            )
+
+        print(f"Validated {address} ({actual_id}), "
+              f"IOMMU group {group.resolve().name}")
+
+    print("All VFIO devices validated successfully.")
+    PY
+  args:
+    executable: /bin/bash
+  register: proxmox_vfio_validation
+  changed_when: false
+  check_mode: false
+
+- name: Report validated VFIO devices
+  ansible.builtin.debug:
+    var: proxmox_vfio_validation.stdout_lines
+
+- name: Verify required kernel modules are available
+  ansible.builtin.command:
+    argv:
+      - modinfo
+      - -F
+      - filename
+      - "{{ item }}"
+  loop: "{{ proxmox_vfio_modules }}"
+  register: proxmox_vfio_module_check
+  changed_when: false
+  check_mode: false

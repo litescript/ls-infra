@@ -1,0 +1,21 @@
+---
+- name: Deploy VFIO device binding configuration
+  ansible.builtin.template:
+    src: vfio.conf.j2
+    dest: /etc/modprobe.d/ls-infra-vfio.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  notify: Regenerate VFIO initramfs
+
+- name: Configure early VFIO module loading
+  ansible.builtin.blockinfile:
+    path: /etc/initramfs-tools/modules
+    marker: "# {mark} ANSIBLE MANAGED VFIO MODULES"
+    block: |
+      {% for module in proxmox_vfio_modules %}
+      {{ module }}
+      {% endfor %}
+    backup: true
+  notify: Regenerate VFIO initramfs

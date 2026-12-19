@@ -1,0 +1,9 @@
+---
+- name: Regenerate VFIO initramfs
+  ansible.builtin.command:
+    argv:
+      - update-initramfs
+      - -u
+      - -k
+      - "{{ ansible_facts['kernel'] }}"
+  changed_when: true
