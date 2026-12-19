@@ -1,0 +1,7 @@
+---
+ssh_client_config_groups:
+  - hypervisors
+  - debian_vms
+  - monitoring
+
+ssh_client_config_path: "{{ ansible_facts.user_dir }}/.ssh/config.infra"

@@ -1,0 +1,49 @@
+---
+- name: Validate inventory groups
+  ansible.builtin.assert:
+    that:
+      - item in groups
+    fail_msg: "Inventory group {{ item }} does not exist"
+  loop: "{{ ssh_client_config_groups }}"
+
+- name: Collect managed SSH hosts
+  ansible.builtin.set_fact:
+    ssh_client_config_hosts: >-
+      {{
+        ssh_client_config_groups
+        | map('extract', groups)
+        | flatten
+        | unique
+        | sort
+        | list
+      }}
+
+- name: Validate managed SSH hosts
+  ansible.builtin.assert:
+    that:
+      - item is match('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
+      - hostvars[item].ansible_host is defined
+      - hostvars[item].ansible_user is defined
+      - hostvars[item].ansible_ssh_private_key_file is defined
+      - hostvars[item].ansible_connection | default('ssh') == 'ssh'
+      - hostvars[item].ansible_host is match('^[a-zA-Z0-9.:_-]+$')
+      - hostvars[item].ansible_user is match('^[a-zA-Z0-9_-]+$')
+      - hostvars[item].ansible_ssh_private_key_file is match('^[a-zA-Z0-9_./~-]+$')
+      - hostvars[item].ansible_port | default(22) | int > 0
+      - hostvars[item].ansible_port | default(22) | int <= 65535
+    fail_msg: "Invalid SSH configuration for {{ item }}"
+  loop: "{{ ssh_client_config_hosts }}"
+
+- name: Ensure local SSH directory exists
+  ansible.builtin.file:
+    path: "{{ ssh_client_config_path | dirname }}"
+    state: directory
+    mode: '0700'
+
+- name: Generate infrastructure SSH configuration
+  ansible.builtin.template:
+    src: config.infra.j2
+    dest: "{{ ssh_client_config_path }}"
+    mode: '0600'
+    backup: true
+    validate: "ssh -F %s -G localhost"

@@ -1,0 +1,9 @@
+---
+- name: Generate local infrastructure SSH configuration
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: false
+
+  roles:
+    - ssh_client_config
