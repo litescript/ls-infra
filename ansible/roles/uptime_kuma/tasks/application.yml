@@ -47,3 +47,11 @@
   become: true
   become_user: "{{ uptime_kuma_user }}"
   register: uptime_kuma_checkout
+
+- name: Ensure Uptime Kuma persistent data directory exists
+  ansible.builtin.file:
+    path: "{{ uptime_kuma_data_dir }}"
+    state: directory
+    owner: "{{ uptime_kuma_user }}"
+    group: "{{ uptime_kuma_group }}"
+    mode: '0750'

@@ -14,6 +14,7 @@ Environment=NODE_ENV=production
 Environment=UPTIME_KUMA_PORT={{ uptime_kuma_port }}
 Environment=UPTIME_KUMA_HOST={{ uptime_kuma_listen_address }}
 Environment=PATH={{ uptime_kuma_nodejs_bin_dir }}:/usr/local/bin:/usr/bin:/bin
+Environment=DATA_DIR={{ uptime_kuma_data_dir }}
 
 Restart=on-failure
 RestartSec=5

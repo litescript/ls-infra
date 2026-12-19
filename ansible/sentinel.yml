@@ -1,0 +1,10 @@
+---
+- name: Configure Sentinel monitoring infrastructure
+  hosts: monitoring
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - uptime_kuma
+    - sentinel_heartbeat

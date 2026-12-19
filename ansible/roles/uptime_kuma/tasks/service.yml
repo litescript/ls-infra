@@ -8,12 +8,12 @@
     mode: '0644'
   notify: Restart Uptime Kuma
 
-- name: Ensure Uptime Kuma is enabled and running
+- name: Ensure Uptime Kuma service is in desired state
   ansible.builtin.systemd_service:
     name: uptime-kuma.service
     daemon_reload: true
-    enabled: true
-    state: started
+    enabled: "{{ uptime_kuma_service_enabled }}"
+    state: "{{ uptime_kuma_service_state }}"
 
 - name: Apply pending service handlers
   ansible.builtin.meta: flush_handlers
@@ -27,3 +27,4 @@
   until: uptime_kuma_health.status | default(0) == 200
   retries: 15
   delay: 2
+  when: uptime_kuma_service_state == 'started'
