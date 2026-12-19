@@ -16,3 +16,4 @@ linux_baseline_packages:
   - git
   - openssh-server
   - ca-certificates
+  - ncurses-term

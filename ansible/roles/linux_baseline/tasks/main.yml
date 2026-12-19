@@ -42,3 +42,43 @@
     path: "/etc/sudoers.d/90-{{ linux_baseline_admin_user }}"
     state: absent
   when: not (linux_baseline_admin_passwordless_sudo | bool)
+
+- name: Configure administrative Bash prompt
+  ansible.builtin.blockinfile:
+    path: "/home/{{ linux_baseline_admin_user }}/.bashrc"
+    marker: "# {mark} ANSIBLE MANAGED SHELL PROMPT"
+    block: |
+      PS1='[ \[\e[1;32m\]\u\[\e[1;34m\]@\[\e[1;31m\]\h\[\e[0m\]: \w]\$ '
+
+- name: Deploy Kitty terminfo source
+  ansible.builtin.copy:
+    src: xterm-kitty.terminfo
+    dest: /usr/local/share/xterm-kitty.terminfo
+    owner: root
+    group: root
+    mode: '0644'
+  register: linux_baseline_kitty_source
+
+- name: Check system-wide Kitty terminfo
+  ansible.builtin.command:
+    argv:
+      - infocmp
+      - -A
+      - /usr/share/terminfo
+      - xterm-kitty
+  register: linux_baseline_kitty_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Compile Kitty terminfo
+  ansible.builtin.command:
+    argv:
+      - tic
+      - -x
+      - -o
+      - /usr/share/terminfo
+      - /usr/local/share/xterm-kitty.terminfo
+  when: >
+    linux_baseline_kitty_source.changed or
+    linux_baseline_kitty_check.rc != 0
