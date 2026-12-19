@@ -47,8 +47,9 @@ resource "proxmox_virtual_environment_container" "sentinel" {
   }
 
   network_interface {
-    name   = "eth0"
-    bridge = var.proxmox_bridge
+    name        = "eth0"
+    bridge      = var.proxmox_bridge
+    mac_address = "BC:24:11:47:DB:B8"
   }
 
   features {
