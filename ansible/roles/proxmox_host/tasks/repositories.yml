@@ -2,6 +2,7 @@
 - name: Verify Proxmox archive signing key exists
   ansible.builtin.stat:
     path: /usr/share/keyrings/proxmox-archive-keyring.gpg
+    follow: true
   register: proxmox_host_keyring
 
 - name: Require installed Proxmox archive signing key
