@@ -1,0 +1,44 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+    fail_msg: "linux_baseline currently supports Debian-family systems only."
+
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name: "{{ linux_baseline_packages }}"
+    state: present
+
+- name: Ensure administrative account exists
+  ansible.builtin.user:
+    name: "{{ linux_baseline_admin_user }}"
+    shell: "{{ linux_baseline_admin_shell }}"
+    groups: "{{ linux_baseline_admin_groups }}"
+    append: true
+    create_home: true
+    password_lock: true
+    state: present
+
+- name: Install administrative SSH public key
+  ansible.posix.authorized_key:
+    user: "{{ linux_baseline_admin_user }}"
+    key: "{{ linux_baseline_admin_ssh_public_key }}"
+    state: present
+    exclusive: false
+
+- name: Configure passwordless sudo
+  ansible.builtin.copy:
+    content: "{{ linux_baseline_admin_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/90-{{ linux_baseline_admin_user }}"
+    owner: root
+    group: root
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'
+  when: linux_baseline_admin_passwordless_sudo | bool
+
+- name: Remove managed passwordless sudo policy when disabled
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/90-{{ linux_baseline_admin_user }}"
+    state: absent
+  when: not (linux_baseline_admin_passwordless_sudo | bool)

@@ -45,3 +45,6 @@ crash.*.log
 !/backup/policies/*/
 /backup/policies/*/*
 !/backup/policies/*/*.example.txt
+
+# Private bootstrap inventory
+/ansible/bootstrap.ini

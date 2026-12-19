@@ -1,0 +1,8 @@
+---
+- name: Bootstrap Linux administrative access
+  hosts: bootstrap
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline

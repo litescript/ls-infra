@@ -1,0 +1,17 @@
+---
+linux_baseline_admin_user: litescript
+linux_baseline_admin_shell: /bin/bash
+linux_baseline_admin_groups:
+  - sudo
+
+linux_baseline_admin_ssh_public_key: >-
+  {{ lookup('ansible.builtin.file',
+            lookup('ansible.builtin.env', 'HOME')
+            + '/.ssh/id_ed25519_homelab.pub') }}
+
+linux_baseline_admin_passwordless_sudo: false
+
+linux_baseline_packages:
+  - sudo
+  - openssh-server
+  - ca-certificates
