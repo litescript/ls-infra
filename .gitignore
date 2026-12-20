@@ -48,3 +48,11 @@ crash.*.log
 
 # Private bootstrap inventory
 /ansible/bootstrap.ini
+
+# Shared infrastructure SSH policy (non-secret)
+!/ansible/group_vars/all/
+/ansible/group_vars/all/*
+!/ansible/group_vars/all/ssh.yml
+
+# Temporary bootstrap inventories
+/ansible/bootstrap-test*.ini
