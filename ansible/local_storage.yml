@@ -1,0 +1,8 @@
+---
+- name: Configure dedicated local storage
+  hosts: local_storage_hosts
+  gather_facts: true
+  become: true
+
+  roles:
+    - local_storage

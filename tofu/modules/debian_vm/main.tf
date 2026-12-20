@@ -43,6 +43,20 @@ resource "proxmox_virtual_environment_vm" "this" {
     backup       = true
   }
 
+  dynamic "disk" {
+    for_each = var.additional_disks
+
+    content {
+      datastore_id = var.datastore_id
+      interface    = disk.value.interface
+      size         = disk.value.size
+      backup       = disk.value.backup
+      discard      = disk.value.discard
+      iothread     = disk.value.iothread
+      ssd          = disk.value.ssd
+    }
+  }
+
   network_device = [
     {
       bridge       = var.bridge
@@ -51,7 +65,7 @@ resource "proxmox_virtual_environment_vm" "this" {
       firewall     = true
       enabled      = true
       disconnected = false
-      mtu          = null
+      mtu          = var.network_mtu
       queues       = null
       rate_limit   = null
       trunks       = null

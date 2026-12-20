@@ -1,0 +1,71 @@
+---
+- name: Install local storage utilities
+  ansible.builtin.apt:
+    name:
+      - e2fsprogs
+      - util-linux
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Validate local storage definitions
+  ansible.builtin.assert:
+    that:
+      - item.device is defined
+      - item.device is match('^/dev/disk/by-id/[a-zA-Z0-9_.:-]+$')
+      - item.size_gb is defined
+      - item.size_gb | int > 0
+      - item.path is defined
+      - item.path is match('^/[a-zA-Z0-9_/-]+$')
+      - item.path != "/"
+      - item.fstype == "ext4"
+      - item.opts is defined
+  loop: "{{ local_storage_devices }}"
+  loop_control:
+    label: "{{ item.device | default('undefined') }}"
+
+- name: Reject duplicate storage declarations
+  ansible.builtin.assert:
+    that:
+      - >-
+        (local_storage_devices | map(attribute='device') | unique | list | length)
+        == (local_storage_devices | length)
+      - >-
+        (local_storage_devices | map(attribute='path') | unique | list | length)
+        == (local_storage_devices | length)
+    fail_msg: >-
+      Storage device identifiers and mount destinations must be unique.
+
+- name: Resolve all declared storage devices
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -e
+      - "{{ item.device }}"
+  loop: "{{ local_storage_devices }}"
+  loop_control:
+    label: "{{ item.device }}"
+  register: local_storage_resolved_devices
+  changed_when: false
+  check_mode: false
+
+- name: Reject aliased storage devices
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          local_storage_resolved_devices.results
+          | map(attribute='stdout')
+          | unique
+          | list
+          | length
+        ) == (local_storage_devices | length)
+    fail_msg: >-
+      Multiple declared storage identifiers resolve to the same block device.
+
+- name: Configure individual storage devices
+  ansible.builtin.include_tasks: device.yml
+  loop: "{{ local_storage_devices }}"
+  loop_control:
+    loop_var: storage_device
+    label: "{{ storage_device.device }}"

@@ -1,0 +1,340 @@
+---
+- name: Resolve persistent block device path
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -e
+      - "{{ storage_device.device }}"
+  register: local_storage_resolved
+  changed_when: false
+  check_mode: false
+
+- name: Inspect block device metadata
+  ansible.builtin.command:
+    argv:
+      - lsblk
+      - --json
+      - --tree
+      - --bytes
+      - --output
+      - PATH,TYPE,SIZE,FSTYPE,UUID,MOUNTPOINTS,RO
+      - "{{ local_storage_resolved.stdout }}"
+  register: local_storage_metadata
+  changed_when: false
+  check_mode: false
+
+- name: Parse block device metadata
+  ansible.builtin.set_fact:
+    local_storage_disk: >-
+      {{ (local_storage_metadata.stdout | from_json).blockdevices[0] }}
+
+- name: Validate target block device
+  ansible.builtin.assert:
+    that:
+      - local_storage_disk.type == "disk"
+      - local_storage_disk.size | int == (storage_device.size_gb | int * 1024 ** 3)
+      - not (local_storage_disk.ro | bool)
+      - local_storage_disk.children | default([]) | length == 0
+      - local_storage_disk.fstype in [none, storage_device.fstype]
+    fail_msg: >-
+      Storage device {{ storage_device.device }} failed
+      safety validation. Refusing to modify the device.
+
+- name: Inspect existing storage signatures
+  ansible.builtin.command:
+    argv:
+      - wipefs
+      - --no-act
+      - --json
+      - "{{ local_storage_resolved.stdout }}"
+  register: local_storage_signatures_result
+  changed_when: false
+  check_mode: false
+
+- name: Parse storage signatures
+  ansible.builtin.set_fact:
+    local_storage_signatures: >-
+      {{ (local_storage_signatures_result.stdout | from_json).signatures }}
+
+- name: Validate existing storage signatures
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          local_storage_disk.fstype == none
+          and local_storage_signatures | length == 0
+        )
+        or
+        (
+          local_storage_disk.fstype == storage_device.fstype
+          and local_storage_signatures | length == 1
+          and local_storage_signatures[0].type == storage_device.fstype
+        )
+    fail_msg: >-
+      Unexpected storage signatures on {{ storage_device.device }}.
+      Refusing to modify the device.
+
+- name: Require explicit filesystem creation authorization
+  ansible.builtin.assert:
+    that:
+      - local_storage_allow_format | bool
+    fail_msg: >-
+      Device {{ storage_device.device }} has no filesystem.
+      Explicit formatting authorization is required.
+  when: local_storage_disk.fstype == none
+
+- name: Determine active device mount points
+  ansible.builtin.set_fact:
+    local_storage_mountpoints: >-
+      {{
+        local_storage_disk.mountpoints
+        | default([], true)
+        | reject('none')
+        | reject('equalto', '')
+        | list
+      }}
+
+- name: Validate active device mount points
+  ansible.builtin.assert:
+    that:
+      - local_storage_mountpoints | difference([storage_device.path]) | length == 0
+      - local_storage_disk.fstype != none or local_storage_mountpoints | length == 0
+    fail_msg: >-
+      Device {{ storage_device.device }} has unexpected active
+      mount points. Refusing to modify the device.
+
+- name: Inspect kernel block device holders
+  ansible.builtin.command:
+    argv:
+      - find
+      - "/sys/class/block/{{ local_storage_resolved.stdout | basename }}/holders"
+      - -mindepth
+      - "1"
+      - -maxdepth
+      - "1"
+      - -printf
+      - '%f\n'
+  register: local_storage_holders
+  changed_when: false
+  check_mode: false
+
+- name: Reject devices with active kernel holders
+  ansible.builtin.assert:
+    that:
+      - local_storage_holders.stdout_lines | length == 0
+    fail_msg: >-
+      Device {{ storage_device.device }} has active kernel
+      block device holders. Refusing to modify the device.
+
+- name: Resolve canonical mount destination
+  ansible.builtin.command:
+    argv:
+      - realpath
+      - --canonicalize-missing
+      - "{{ storage_device.path }}"
+  register: local_storage_canonical_destination
+  changed_when: false
+  check_mode: false
+
+- name: Require canonical mount destination
+  ansible.builtin.assert:
+    that:
+      - local_storage_canonical_destination.stdout == storage_device.path
+    fail_msg: >-
+      Mount destination {{ storage_device.path }} is not canonical
+      or resolves through a symbolic link.
+
+- name: Inspect mount destination
+  ansible.builtin.stat:
+    path: "{{ storage_device.path }}"
+    follow: false
+  register: local_storage_destination
+
+- name: Validate mount destination
+  ansible.builtin.assert:
+    that:
+      - >-
+        not local_storage_destination.stat.exists
+        or
+        (
+          local_storage_destination.stat.isdir
+          and not local_storage_destination.stat.islnk
+        )
+    fail_msg: >-
+      Mount destination {{ storage_device.path }} is not
+      a regular directory.
+
+- name: Inspect unmounted destination contents
+  ansible.builtin.find:
+    paths: "{{ storage_device.path }}"
+    hidden: true
+    recurse: false
+    file_type: any
+  register: local_storage_destination_contents
+  when:
+    - local_storage_destination.stat.exists
+    - storage_device.path not in local_storage_mountpoints
+
+- name: Require empty unmounted destination
+  ansible.builtin.assert:
+    that:
+      - local_storage_destination_contents.matched == 0
+      - local_storage_destination_contents.skipped_paths | length == 0
+    fail_msg: >-
+      Mount destination {{ storage_device.path }} is not empty
+      or could not be fully inspected.
+  when:
+    - local_storage_destination.stat.exists
+    - storage_device.path not in local_storage_mountpoints
+
+- name: Inspect active mount table
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --kernel
+      - --json
+      - --list
+      - --output
+      - TARGET,SOURCE,UUID
+  register: local_storage_active_mounts_result
+  changed_when: false
+  check_mode: false
+
+- name: Identify mounts at destination
+  ansible.builtin.set_fact:
+    local_storage_destination_mounts: >-
+      {{
+        (local_storage_active_mounts_result.stdout | from_json).filesystems
+        | selectattr('target', 'equalto', storage_device.path)
+        | list
+      }}
+
+- name: Reject conflicting destination mounts
+  ansible.builtin.assert:
+    that:
+      - >-
+        local_storage_destination_mounts | length == 0
+        or
+        (
+          local_storage_destination_mounts | length == 1
+          and local_storage_disk.uuid != none
+          and local_storage_destination_mounts[0].uuid == local_storage_disk.uuid
+          and storage_device.path in local_storage_mountpoints
+        )
+    fail_msg: >-
+      Mount destination {{ storage_device.path }} has an
+      unexpected or conflicting active filesystem.
+
+- name: Inspect persistent filesystem configuration
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --fstab
+      - --json
+      - --list
+      - --output
+      - TARGET,SOURCE,FSTYPE
+  register: local_storage_fstab_result
+  changed_when: false
+  check_mode: false
+
+- name: Identify persistent entries at destination
+  ansible.builtin.set_fact:
+    local_storage_fstab_entries: >-
+      {{
+        (local_storage_fstab_result.stdout | from_json).filesystems
+        | default([], true)
+        | selectattr('target', 'equalto', storage_device.path)
+        | list
+      }}
+
+- name: Reject conflicting persistent filesystem entries
+  ansible.builtin.assert:
+    that:
+      - >-
+        local_storage_fstab_entries | length == 0
+        or
+        (
+          local_storage_fstab_entries | length == 1
+          and local_storage_disk.uuid != none
+          and local_storage_fstab_entries[0].source
+              == ('UUID=' ~ local_storage_disk.uuid)
+          and local_storage_fstab_entries[0].fstype
+              == storage_device.fstype
+        )
+    fail_msg: >-
+      Mount destination {{ storage_device.path }} has a
+      conflicting persistent filesystem configuration.
+
+- name: Create filesystem on authorized blank device
+  community.general.filesystem:
+    dev: "{{ storage_device.device }}"
+    fstype: "{{ storage_device.fstype }}"
+    force: false
+    opts: "-m 0"
+  when:
+    - local_storage_disk.fstype == none
+    - local_storage_signatures | length == 0
+    - local_storage_allow_format | bool
+
+- name: Retrieve filesystem UUID
+  ansible.builtin.command:
+    argv:
+      - blkid
+      - -s
+      - UUID
+      - -o
+      - value
+      - "{{ storage_device.device }}"
+  register: local_storage_uuid
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or local_storage_disk.fstype != none
+
+- name: Validate filesystem UUID
+  ansible.builtin.assert:
+    that:
+      - local_storage_uuid.stdout is match('^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$')
+  when: not ansible_check_mode or local_storage_disk.fstype != none
+
+- name: Create local storage mount directory
+  ansible.builtin.file:
+    path: "{{ storage_device.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: storage_device.path not in local_storage_mountpoints
+
+- name: Configure persistent local storage mount
+  ansible.posix.mount:
+    src: "UUID={{ local_storage_uuid.stdout }}"
+    path: "{{ storage_device.path }}"
+    fstype: "{{ storage_device.fstype }}"
+    opts: "{{ storage_device.opts }}"
+    dump: "0"
+    passno: "2"
+    state: mounted
+  when: not ansible_check_mode or local_storage_disk.fstype != none
+
+- name: Verify mounted filesystem identity
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --noheadings
+      - --mountpoint
+      - "{{ storage_device.path }}"
+      - --output
+      - UUID
+  register: local_storage_mounted_uuid
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert mounted filesystem identity
+  ansible.builtin.assert:
+    that:
+      - local_storage_mounted_uuid.stdout | trim == local_storage_uuid.stdout | trim
+    fail_msg: >-
+      Mounted filesystem UUID does not match the expected
+      device UUID at {{ storage_device.path }}.
+  when: not ansible_check_mode
