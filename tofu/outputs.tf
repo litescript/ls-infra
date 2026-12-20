@@ -19,3 +19,15 @@ output "plex_name" {
 output "plex_mac" {
   value = module.plex.mac_address
 }
+
+output "tailscale_exit_vm_id" {
+  value = module.tailscale_exit.vm_id
+}
+
+output "tailscale_exit_name" {
+  value = module.tailscale_exit.name
+}
+
+output "tailscale_exit_mac" {
+  value = module.tailscale_exit.mac_address
+}
