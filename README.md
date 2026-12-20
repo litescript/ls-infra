@@ -23,6 +23,9 @@ A declared intention is not evidence of a successful outcome.
 | OpenSSH | Authenticated remote administration |
 | Bash | Image construction and secure guest enrollment |
 | Ansible | System and application configuration |
+| Docker and Compose | Container runtime and application deployment |
+| Kiwix | Offline knowledge library |
+| Gitleaks | Repository secret detection |
 | Proxmox VE | Virtualization and container platform |
 | Uptime Kuma | Infrastructure and service monitoring |
 | ntfy | Authenticated push notifications |
@@ -426,6 +429,87 @@ installation, and service management.
 Existing Tailscale identity data was migrated to preserve network
 identity. External exit-node connectivity was verified after migration.
 
+### Archive
+
+An offline Kiwix knowledge library running on a Debian virtual machine
+provisioned through OpenTofu from the accepted revision 3 cloud image.
+
+The deployment composes five independently maintained Ansible roles:
+
+- `linux_baseline`: Common operating system configuration.
+- `qemu_guest`: Guest agent integration.
+- `nfs_client`: Persistent network storage configuration.
+- `docker`: Container runtime installation and service management.
+- `kiwix`: Compose configuration and application lifecycle management.
+
+The Docker role uses the official Docker APT repository with a dedicated
+repository signing key. The Kiwix role validates its generated Compose
+configuration before installation and uses Ansible handlers to restart the
+service when its configuration changes.
+
+Kiwix content resides on separate NFS storage, mounted read-only on the
+guest and exposed read-only to the container. Systemd establishes storage
+and runtime dependencies before starting the application. Startup checks
+verify the mount point, NFS filesystem type, and readability of a required
+archive. Compose is configured not to create a missing host bind path.
+
+The container uses a version-specific image tag, an explicitly configurable
+host bind address, and the `no-new-privileges` security option. Systemd
+manages the application lifecycle rather than a Docker restart policy.
+
+#### Deployment and Acceptance
+
+After provisioning and secure SSH enrollment, configure the inventory and
+host variables for the target guest, including its NFS mount definitions
+and application bind address.
+
+From the repository root:
+
+```bash
+cd ansible
+ansible-playbook -i inventory.ini archive.yml --syntax-check
+ansible-playbook -i inventory.ini archive.yml
+```
+
+The reusable Docker role can also be applied independently to inventory
+hosts belonging to the `docker_hosts` group using `docker.yml`.
+
+The initial Archive reconstruction on December 20, 2026 demonstrated:
+
+| Verification | Observed result |
+|---|---|
+| OpenTofu apply | 8.462 seconds |
+| SSH verification and enrollment | 14.149 seconds |
+| Combined apply and enrollment | 22.611 seconds |
+| Repeated application playbook | 30 successful tasks, zero changes |
+| Existing archive content | Approximately 487 GiB across 16 ZIM files |
+| Application data manually transferred | 0 bytes |
+| Browser content retrieval | Successful |
+| Unattended guest reboot and content retrieval | Successful |
+
+The recorded provisioning times exclude planning, inventory configuration,
+Ansible execution, and application acceptance testing. They represent one
+observed deployment, not a performance guarantee.
+
+The previous guest was inspected through a read-only recovery filesystem.
+Its application configuration was used as a reference rather than restoring
+its operating system or container runtime state. Existing archive content
+was reattached directly from network storage. Temporary recovery resources
+were removed after the replacement passed operational verification.
+
+#### Current Application Limitations
+
+- Docker package versions are not fully pinned.
+- The Docker repository signing key is retrieved over HTTPS but is not
+  independently fingerprint-pinned by the role.
+- The Kiwix image is version-tagged but not digest-pinned.
+- The systemd oneshot service does not independently detect subsequent
+  container crashes; application health requires separate observation.
+- Storage availability checks at startup do not guarantee continued NFS
+  server availability.
+- A fresh installation may start and then restart Kiwix when initial
+  configuration changes notify its handler.
+
 ### Sentinel
 
 An internal infrastructure monitoring container provisioned by OpenTofu and configured by Ansible.
@@ -463,11 +547,23 @@ and retention policies.
 Pre-rebuild guest archives were integrity-verified before the
 hypervisor was reconstructed. Selected services were recovered
 from these archives, while other guests were provisioned from
-clean operating system images and received migrated application data.
+clean operating system images and either received migrated application
+data or reattached existing external storage.
 
-Backup scheduling has been restored following the rebuild.
-Successful execution of the new scheduled jobs remains pending
-verification.
+All 17 pre-rebuild guest archives were protected against Proxmox retention
+pruning. This protection does not prevent direct storage-level deletion.
+
+Backup scheduling has been restored following the rebuild. The first
+scheduled execution of all three restored jobs completed successfully on
+December 20, 2026, producing archives for all five guests then covered.
+The presence of these archives was verified; their internal integrity and
+restorability have not yet been independently tested.
+
+Archive has subsequently been added to the core services backup job.
+Its first scheduled backup remains pending verification. Guest backups
+protect the VM filesystem and configuration, not its external NFS archive
+content. Publicly downloadable ZIM content is intentionally excluded from
+this backup policy.
 
 Guest backup scheduling is currently configured directly through
 Proxmox. Declarative management of these schedules remains planned.
@@ -589,6 +685,11 @@ Scheduled retention and pruning are configured and enabled in the initial workst
 - Maintain secure backups of local configuration and infrastructure state.
 - Maintain independent access to recovery credentials.
 - Keep sensitive operational documentation outside public version control.
+- Scan staged changes for secrets and sensitive filenames before committing.
+- Review staged diffs manually; automated secret detection is not exhaustive.
+- Scope Docker repository trust to its dedicated APT signing key.
+- Avoid granting Docker group membership by default.
+- Validate application storage prerequisites and use read-only mounts where appropriate.
 
 ## Operational Principles
 
@@ -629,6 +730,10 @@ This project is under active development.
 - [x] Inventory-driven SSH client configuration
 - [x] Guest identity persistence and uniqueness testing
 - [x] End-to-end provisioning and configuration acceptance
+- [x] Reusable Docker and Compose runtime configuration
+- [x] Declarative Kiwix application deployment
+- [x] Configuration-driven application reconstruction using external storage
+- [x] Archive application acceptance and unattended guest reboot verification
 - [ ] Fully declarative Proxmox API permissions
 - [ ] Automated image publication
 - [ ] Reusable guest trust retirement workflow
@@ -686,7 +791,10 @@ This project is under active development.
 - [x] Pre-rebuild guest archive integrity verification
 - [x] Selective guest and application recovery
 - [x] Post-rebuild guest backup scheduling
-- [ ] Post-rebuild scheduled guest backup execution verification
+- [x] Initial post-rebuild scheduled guest backup execution verification
+- [x] Pre-rebuild guest archive retention protection
+- [ ] First scheduled Archive guest backup verification
+- [ ] Integrity and restoration verification of new scheduled guest archives
 - [ ] Declarative Proxmox backup scheduling
 - [ ] Infrastructure-wide backup coverage
 - [ ] Full disaster recovery exercises
@@ -696,3 +804,4 @@ This project is under active development.
 The long-term objective is infrastructure that can be provisioned, configured, observed, maintained, and recovered through deliberate, reproducible processes.
 
 The goal is not merely to automate individual tasks, but to engineer reliable transitions between existing and desired states.
+
