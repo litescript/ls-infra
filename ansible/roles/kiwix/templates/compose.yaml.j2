@@ -1,0 +1,22 @@
+services:
+  kiwix:
+    image: "{{ kiwix_image }}"
+    container_name: kiwix
+    restart: "no"
+
+    ports:
+      - "{{ kiwix_bind_address }}:{{ kiwix_port }}:{{ kiwix_container_port }}"
+
+    volumes:
+      - type: bind
+        source: "{{ kiwix_data_dir }}"
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+
+    command:
+      - "/data/*.zim"
+
+    security_opt:
+      - no-new-privileges:true

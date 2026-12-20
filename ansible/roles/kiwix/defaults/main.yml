@@ -1,0 +1,14 @@
+---
+kiwix_image: "ghcr.io/kiwix/kiwix-serve:3.8.1"
+
+kiwix_install_dir: /opt/kiwix
+kiwix_data_dir: /mnt/archives
+
+kiwix_bind_address: "{{ ansible_facts.default_ipv4.address }}"
+kiwix_port: 18080
+kiwix_container_port: 8080
+
+kiwix_required_zim: stackoverflow.com_en_all_2023-11.zim
+
+kiwix_service_enabled: true
+kiwix_service_state: started

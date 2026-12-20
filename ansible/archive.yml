@@ -1,0 +1,12 @@
+---
+- name: Configure Archive knowledge server
+  hosts: archive
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - qemu_guest
+    - nfs_client
+    - docker
+    - kiwix

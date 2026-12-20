@@ -1,0 +1,7 @@
+---
+- name: Restart Kiwix
+  ansible.builtin.systemd_service:
+    name: kiwix.service
+    daemon_reload: true
+    state: restarted
+  when: kiwix_service_state == "started"

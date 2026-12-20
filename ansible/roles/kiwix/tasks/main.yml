@@ -1,0 +1,63 @@
+---
+- name: Validate Kiwix configuration
+  ansible.builtin.assert:
+    that:
+      - kiwix_install_dir is match('^/[a-zA-Z0-9_/-]+$')
+      - kiwix_data_dir is match('^/[a-zA-Z0-9_/-]+$')
+      - kiwix_required_zim is match('^[a-zA-Z0-9_.-]+[.]zim$')
+      - kiwix_port | int > 0
+      - kiwix_port | int <= 65535
+
+- name: Determine systemd mount unit name
+  ansible.builtin.command:
+    argv:
+      - systemd-escape
+      - --path
+      - --suffix=mount
+      - "{{ kiwix_data_dir }}"
+  register: kiwix_mount_unit_result
+  changed_when: false
+  check_mode: false
+
+- name: Set Kiwix mount unit fact
+  ansible.builtin.set_fact:
+    kiwix_mount_unit: "{{ kiwix_mount_unit_result.stdout }}"
+
+- name: Create Kiwix installation directory
+  ansible.builtin.file:
+    path: "{{ kiwix_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy Kiwix Compose configuration
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ kiwix_install_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: "/usr/bin/docker compose -f %s config --quiet"
+  notify: Restart Kiwix
+
+- name: Deploy Kiwix systemd service
+  ansible.builtin.template:
+    src: kiwix.service.j2
+    dest: /etc/systemd/system/kiwix.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: kiwix_unit_configuration
+  notify: Restart Kiwix
+
+- name: Reload systemd configuration
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: kiwix_unit_configuration.changed
+
+- name: Configure Kiwix service state
+  ansible.builtin.systemd_service:
+    name: kiwix.service
+    enabled: "{{ kiwix_service_enabled }}"
+    state: "{{ kiwix_service_state }}"
