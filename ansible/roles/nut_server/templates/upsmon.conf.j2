@@ -1,0 +1,22 @@
+# Managed by Ansible. Do not edit manually.
+
+MONITOR {{ nut_server_ups_name }}@localhost 1 {{ nut_server_primary_username }} {{ nut_server_primary_password }} primary
+
+MINSUPPLIES {{ nut_server_minsupplies }}
+SHUTDOWNCMD "/sbin/shutdown -h +0"
+
+POLLFREQ {{ nut_server_pollfreq }}
+POLLFREQALERT {{ nut_server_pollfreqalert }}
+HOSTSYNC {{ nut_server_hostsync }}
+DEADTIME {{ nut_server_deadtime }}
+
+POWERDOWNFLAG /etc/killpower
+
+RBWARNTIME {{ nut_server_rbwarntime }}
+NOCOMMWARNTIME {{ nut_server_nocommwarntime }}
+FINALDELAY {{ nut_server_finaldelay }}
+
+NOTIFYFLAG ONLINE SYSLOG+WALL
+NOTIFYFLAG ONBATT SYSLOG+WALL
+NOTIFYFLAG LOWBATT SYSLOG+WALL
+NOTIFYFLAG FSD SYSLOG+WALL

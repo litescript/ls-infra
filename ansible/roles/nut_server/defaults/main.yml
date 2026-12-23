@@ -1,0 +1,23 @@
+---
+nut_server_ups_name: cyberups
+nut_server_ups_description: "CyberPower 900 AVR"
+nut_server_driver: usbhid-ups
+nut_server_usb_vendor_id: "0764"
+nut_server_usb_product_id: "0601"
+
+nut_server_listen_addresses:
+  - "127.0.0.1"
+
+nut_server_port: 3493
+
+nut_server_primary_username: monprimary
+nut_server_secondary_users: []
+
+nut_server_minsupplies: 1
+nut_server_pollfreq: 5
+nut_server_pollfreqalert: 5
+nut_server_hostsync: 15
+nut_server_deadtime: 15
+nut_server_finaldelay: 25
+nut_server_rbwarntime: 43200
+nut_server_nocommwarntime: 300

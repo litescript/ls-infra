@@ -1,0 +1,12 @@
+# Managed by Ansible. Do not edit manually.
+
+[{{ nut_server_primary_username }}]
+  password = {{ nut_server_primary_password }}
+  upsmon primary
+
+{% for account in nut_server_secondary_users %}
+[{{ account.username }}]
+  password = {{ account.password }}
+  upsmon secondary
+
+{% endfor %}

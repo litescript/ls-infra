@@ -1,0 +1,96 @@
+---
+- name: Validate NUT server configuration
+  ansible.builtin.assert:
+    that:
+      - nut_server_ups_name is match('^[a-zA-Z0-9_-]+$')
+      - nut_server_usb_vendor_id is match('^[a-fA-F0-9]{4}$')
+      - nut_server_usb_product_id is match('^[a-fA-F0-9]{4}$')
+      - nut_server_listen_addresses | length > 0
+      - "'127.0.0.1' in nut_server_listen_addresses"
+      - nut_server_port | int > 0
+      - nut_server_port | int <= 65535
+    fail_msg: "Invalid NUT server configuration."
+
+- name: Validate primary monitoring credentials
+  ansible.builtin.assert:
+    that:
+      - nut_server_primary_username is match('^[a-zA-Z0-9_-]+$')
+      - nut_server_primary_password is defined
+      - nut_server_primary_password is match('^[a-zA-Z0-9_-]{24,}$')
+    fail_msg: "Invalid or missing NUT primary monitoring credentials."
+  no_log: true
+
+- name: Validate secondary monitoring credentials
+  ansible.builtin.assert:
+    that:
+      - item.username is match('^[a-zA-Z0-9_-]+$')
+      - item.username != nut_server_primary_username
+      - item.password is match('^[a-zA-Z0-9_-]{24,}$')
+    fail_msg: "Invalid NUT secondary monitoring credentials."
+  loop: "{{ nut_server_secondary_users }}"
+  no_log: true
+
+- name: Install NUT server and client packages
+  ansible.builtin.apt:
+    name:
+      - nut-server
+      - nut-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    policy_rc_d: 101
+  notify:
+    - Refresh NUT USB permissions
+    - Restart NUT services
+
+- name: Deploy NUT configuration
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/nut/{{ item }}"
+    owner: root
+    group: nut
+    mode: '0640'
+  loop:
+    - nut.conf
+    - ups.conf
+    - upsd.conf
+  notify: Restart NUT services
+
+- name: Deploy NUT authentication configuration
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/nut/{{ item }}"
+    owner: root
+    group: nut
+    mode: '0640'
+  loop:
+    - upsd.users
+    - upsmon.conf
+  no_log: true
+  diff: false
+  notify: Restart NUT services
+
+- name: Apply pending NUT configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start NUT services
+  ansible.builtin.systemd_service:
+    name: nut.target
+    enabled: true
+    state: started
+
+- name: Verify UPS telemetry is available
+  ansible.builtin.command:
+    argv:
+      - upsc
+      - "{{ nut_server_ups_name }}@localhost"
+      - ups.status
+  register: nut_server_ups_status
+  changed_when: false
+  retries: 15
+  delay: 2
+  until:
+    - nut_server_ups_status.rc == 0
+    - nut_server_ups_status.stdout | trim | length > 0
+    - "'WAIT' not in nut_server_ups_status.stdout"
+  when: not ansible_check_mode

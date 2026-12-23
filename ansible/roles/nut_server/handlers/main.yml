@@ -1,0 +1,49 @@
+---
+- name: Reload udev rules
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - control
+      - --reload-rules
+  changed_when: true
+  listen: Refresh NUT USB permissions
+
+- name: Apply USB permissions to connected UPS
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - trigger
+      - --action=add
+      - --subsystem-match=usb
+      - "--attr-match=idVendor={{ nut_server_usb_vendor_id }}"
+      - "--attr-match=idProduct={{ nut_server_usb_product_id }}"
+  changed_when: true
+  listen: Refresh NUT USB permissions
+
+- name: Wait for udev event processing
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - settle
+      - --timeout=30
+  changed_when: false
+  listen: Refresh NUT USB permissions
+
+- name: Reconcile NUT driver instances
+  ansible.builtin.systemd_service:
+    name: nut-driver-enumerator.service
+    state: restarted
+    daemon_reload: true
+  listen: Restart NUT services
+
+- name: Restart NUT data server
+  ansible.builtin.systemd_service:
+    name: nut-server.service
+    state: restarted
+  listen: Restart NUT services
+
+- name: Restart NUT monitoring service
+  ansible.builtin.systemd_service:
+    name: nut-monitor.service
+    state: restarted
+  listen: Restart NUT services
