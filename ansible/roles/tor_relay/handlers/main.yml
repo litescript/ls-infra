@@ -1,0 +1,6 @@
+---
+- name: Restart Tor relay
+  ansible.builtin.systemd_service:
+    name: tor@default.service
+    state: restarted
+  when: tor_relay_start_service | bool

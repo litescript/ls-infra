@@ -1,0 +1,185 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_release'] == 'trixie'
+    fail_msg: "This role currently supports Debian 13."
+
+- name: Install repository prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - gnupg
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Download Tor repository signing key
+  ansible.builtin.get_url:
+    url: "{{ tor_relay_apt_repository }}/{{ tor_relay_apt_key_fingerprint }}.asc"
+    dest: /usr/share/keyrings/tor-project-bootstrap.asc
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Inspect Tor repository signing key
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --with-colons
+      - --show-keys
+      - /usr/share/keyrings/tor-project-bootstrap.asc
+  register: tor_relay_key_info
+  changed_when: false
+
+- name: Verify Tor repository signing key fingerprint
+  ansible.builtin.assert:
+    that:
+      - tor_relay_key_info.stdout_lines | select('match', '^pub:') | list | length == 1
+      - (tor_relay_key_info.stdout_lines | select('match', '^fpr:') | first).split(':')[9] == tor_relay_apt_key_fingerprint
+    fail_msg: "Unexpected Tor repository signing key."
+
+- name: Check whether Tor repository keyring exists
+  ansible.builtin.stat:
+    path: "{{ tor_relay_apt_keyring }}"
+  register: tor_relay_keyring_stat
+
+- name: Initialize Tor repository keyring
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --yes
+      - --dearmor
+      - --output
+      - "{{ tor_relay_apt_keyring }}"
+      - /usr/share/keyrings/tor-project-bootstrap.asc
+    creates: "{{ tor_relay_apt_keyring }}"
+  when: not tor_relay_keyring_stat.stat.exists
+
+- name: Set Tor repository keyring permissions
+  ansible.builtin.file:
+    path: "{{ tor_relay_apt_keyring }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure Tor Project APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tor.sources
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by Ansible. Do not edit manually.
+      Types: deb
+      URIs: {{ tor_relay_apt_repository }}
+      Suites: {{ ansible_facts['distribution_release'] }}
+      Components: main
+      Architectures: amd64
+      Signed-By: {{ tor_relay_apt_keyring }}
+  register: tor_relay_repository
+
+- name: Refresh APT package metadata
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: "{{ 0 if tor_relay_repository.changed else 3600 }}"
+
+- name: Install Tor relay packages
+  ansible.builtin.apt:
+    name:
+      - tor
+      - tor-geoipdb
+      - deb.torproject.org-keyring
+      - nyx
+    state: present
+    policy_rc_d: 101
+
+- name: Prevent premature Tor relay activation
+  ansible.builtin.systemd_service:
+    name: tor@default.service
+    state: stopped
+    masked: true
+  when: not tor_relay_start_service | bool
+
+- name: Ensure Tor data directory exists
+  ansible.builtin.file:
+    path: "{{ tor_relay_data_directory }}"
+    state: directory
+    owner: debian-tor
+    group: debian-tor
+    mode: '0700'
+
+- name: Ensure Tor log directory exists
+  ansible.builtin.file:
+    path: "{{ tor_relay_log_directory }}"
+    state: directory
+    owner: debian-tor
+    group: debian-tor
+    mode: '0750'
+
+- name: Deploy Tor relay configuration
+  ansible.builtin.template:
+    src: torrc.j2
+    dest: /etc/tor/torrc
+    owner: root
+    group: root
+    mode: '0644'
+    validate: >-
+      /usr/bin/tor
+      --defaults-torrc /usr/share/tor/tor-service-defaults-torrc
+      --RunAsDaemon 0
+      --verify-config
+      -f %s
+  notify: Restart Tor relay
+
+- name: Inspect required Tor relay identity keys
+  ansible.builtin.stat:
+    path: "{{ tor_relay_data_directory }}/keys/{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  loop:
+    - secret_id_key
+    - ed25519_master_id_secret_key
+    - ed25519_master_id_public_key
+  register: tor_relay_identity_keys
+
+- name: Require existing identity before relay activation
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - item.stat.size > 0
+      - item.stat.pw_name == 'debian-tor'
+      - item.stat.gr_name == 'debian-tor'
+      - item.stat.mode == '0600'
+    fail_msg: "Missing or insecure Tor relay identity key."
+  loop: "{{ tor_relay_identity_keys.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: tor_relay_start_service | bool
+
+- name: Unmask Tor relay service
+  ansible.builtin.systemd_service:
+    name: tor@default.service
+    masked: false
+  when: tor_relay_start_service | bool
+
+- name: Apply pending Tor configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Tor relay service
+  ansible.builtin.systemd_service:
+    name: tor.service
+    enabled: true
+    state: started
+  when: tor_relay_start_service | bool
+
+- name: Ensure Tor relay instance is running
+  ansible.builtin.systemd_service:
+    name: tor@default.service
+    state: started
+  when: tor_relay_start_service | bool

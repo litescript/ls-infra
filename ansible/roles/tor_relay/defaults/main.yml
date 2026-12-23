@@ -1,0 +1,21 @@
+---
+tor_relay_apt_repository: https://deb.torproject.org/torproject.org
+tor_relay_apt_key_fingerprint: A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89   # gitleaks:allow
+tor_relay_apt_keyring: /usr/share/keyrings/deb.torproject.org-keyring.gpg
+
+tor_relay_nickname: LiteScriptRelay
+tor_relay_contact_info: ""
+tor_relay_family: []
+tor_relay_address: ""
+
+tor_relay_orport: 9001
+
+tor_relay_bandwidth_rate: "20 MBytes"
+tor_relay_bandwidth_burst: "40 MBytes"
+tor_relay_max_mem_in_queues: "512 MB"
+tor_relay_num_cpus: 2
+
+tor_relay_data_directory: /var/lib/tor
+tor_relay_log_directory: /var/log/tor
+
+tor_relay_start_service: false

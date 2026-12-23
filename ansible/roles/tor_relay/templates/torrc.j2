@@ -1,0 +1,32 @@
+# Managed by Ansible. Do not edit manually.
+
+Nickname {{ tor_relay_nickname }}
+{% if tor_relay_contact_info | length > 0 %}
+ContactInfo {{ tor_relay_contact_info }}
+{% endif %}
+{% if tor_relay_family | length > 0 %}
+MyFamily {{ tor_relay_family | join(',') }}
+{% endif %}
+
+# Relay operation
+ORPort {{ tor_relay_orport }} IPv4Only
+{% if tor_relay_address | length > 0 %}
+Address {{ tor_relay_address }}
+{% endif %}
+
+# Non-exit relay policy
+SocksPort 0
+ExitRelay 0
+ExitPolicy reject *:*
+BridgeRelay 0
+DirPort 0
+
+# Resource limits
+RelayBandwidthRate {{ tor_relay_bandwidth_rate }}
+RelayBandwidthBurst {{ tor_relay_bandwidth_burst }}
+MaxMemInQueues {{ tor_relay_max_mem_in_queues }}
+NumCPUs {{ tor_relay_num_cpus }}
+
+# Storage and logging
+DataDirectory {{ tor_relay_data_directory }}
+Log notice file {{ tor_relay_log_directory }}/notices.log
