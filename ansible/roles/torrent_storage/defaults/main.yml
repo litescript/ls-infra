@@ -1,0 +1,11 @@
+---
+torrent_storage_root: /srv/torrents
+
+torrent_storage_download_user: litescript
+
+torrent_storage_manager_user: torrentpal
+torrent_storage_manager_uid: 1001
+torrent_storage_manager_gid: 1001
+
+torrent_storage_shared_group: nasgroup
+torrent_storage_shared_gid: 1004

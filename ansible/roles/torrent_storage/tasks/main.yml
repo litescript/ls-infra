@@ -1,0 +1,88 @@
+---
+- name: Inspect torrent storage mount
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --mountpoint
+      - "{{ torrent_storage_root }}"
+      - --noheadings
+      - --output
+      - FSTYPE
+  register: torrent_storage_mount
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require mounted torrent storage
+  ansible.builtin.assert:
+    that:
+      - torrent_storage_mount.rc == 0
+      - torrent_storage_mount.stdout | trim == 'ext4'
+    fail_msg: "Expected an ext4 filesystem mounted at the torrent storage root."
+
+- name: Inspect torrent storage filesystem identity
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --mountpoint
+      - "{{ torrent_storage_root }}"
+      - --noheadings
+      - --output
+      - UUID
+  register: torrent_storage_uuid
+  changed_when: false
+  check_mode: false
+
+- name: Verify torrent storage filesystem identity
+  ansible.builtin.assert:
+    that:
+      - torrent_storage_uuid.stdout | trim == torrent_storage_expected_uuid
+    fail_msg: "Torrent storage filesystem UUID does not match the expected disk."
+
+- name: Ensure shared NAS group exists
+  ansible.builtin.group:
+    name: "{{ torrent_storage_shared_group }}"
+    gid: "{{ torrent_storage_shared_gid }}"
+    state: present
+
+- name: Ensure torrent manager primary group exists
+  ansible.builtin.group:
+    name: "{{ torrent_storage_manager_user }}"
+    gid: "{{ torrent_storage_manager_gid }}"
+    state: present
+
+- name: Ensure torrent manager account exists
+  ansible.builtin.user:
+    name: "{{ torrent_storage_manager_user }}"
+    uid: "{{ torrent_storage_manager_uid }}"
+    group: "{{ torrent_storage_manager_user }}"
+    groups:
+      - "{{ torrent_storage_shared_group }}"
+    append: true
+    create_home: true
+    shell: /usr/sbin/nologin
+    password_lock: true
+    state: present
+
+- name: Grant download account shared storage membership
+  ansible.builtin.user:
+    name: "{{ torrent_storage_download_user }}"
+    groups:
+      - "{{ torrent_storage_shared_group }}"
+    append: true
+
+- name: Ensure incomplete download directory exists
+  ansible.builtin.file:
+    path: "{{ torrent_storage_root }}/incomplete"
+    state: directory
+    owner: "{{ torrent_storage_download_user }}"
+    group: "{{ torrent_storage_download_user }}"
+    mode: '0700'
+
+- name: Ensure completed download directory exists
+  ansible.builtin.file:
+    path: "{{ torrent_storage_root }}/complete"
+    state: directory
+    owner: "{{ torrent_storage_download_user }}"
+    group: "{{ torrent_storage_shared_group }}"
+    mode: '2775'

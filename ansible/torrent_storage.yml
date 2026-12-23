@@ -1,0 +1,8 @@
+---
+- name: Configure torrent storage permissions
+  hosts: torrent_storage_hosts
+  gather_facts: true
+  become: true
+
+  roles:
+    - torrent_storage
