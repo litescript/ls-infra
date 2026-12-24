@@ -1,0 +1,159 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_release'] == 'trixie'
+    fail_msg: "This role currently supports Debian 13."
+
+- name: Install qBittorrent
+  ansible.builtin.apt:
+    name: qbittorrent-nox
+    state: present
+    update_cache: "{{ qbittorrent_update_cache | bool }}"
+    cache_valid_time: 3600
+    policy_rc_d: 101
+
+- name: Verify torrent service account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ qbittorrent_user }}"
+
+- name: Verify torrent service group
+  ansible.builtin.getent:
+    database: group
+    key: "{{ qbittorrent_group }}"
+
+- name: Verify torrent storage is mounted
+  ansible.builtin.command:
+    cmd: "mountpoint -q {{ qbittorrent_storage_mount }}"
+  changed_when: false
+
+- name: Inspect torrent download directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ qbittorrent_complete_directory }}"
+    - "{{ qbittorrent_incomplete_directory }}"
+  register: qbittorrent_download_directories
+
+- name: Validate torrent download directories
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isdir | default(false)
+      - item.stat.pw_name | default('') == qbittorrent_user
+    fail_msg: "Missing or incorrectly owned torrent download directory."
+  loop: "{{ qbittorrent_download_directories.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Ensure qBittorrent application directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ qbittorrent_user }}"
+    group: "{{ qbittorrent_group }}"
+    mode: '0700'
+  loop:
+    - "{{ qbittorrent_config_directory }}"
+    - "{{ qbittorrent_data_directory }}"
+
+- name: Deploy qBittorrent systemd service
+  ansible.builtin.template:
+    src: qbittorrent.service.j2
+    dest: /etc/systemd/system/qbittorrent.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd daemon
+
+- name: Apply pending systemd changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Prevent premature qBittorrent activation
+  ansible.builtin.systemd_service:
+    name: qbittorrent.service
+    enabled: false
+    state: stopped
+  when: not qbittorrent_start_service | bool
+
+- name: Configure qBittorrent operational preferences
+  community.general.ini_file:
+    path: "{{ qbittorrent_config_file }}"
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    owner: "{{ qbittorrent_user }}"
+    group: "{{ qbittorrent_group }}"
+    mode: '0600'
+    no_extra_spaces: true
+    backup: false
+  loop:
+    - section: BitTorrent
+      option: 'Session\Interface'
+      value: "{{ qbittorrent_vpn_interface }}"
+    - section: BitTorrent
+      option: 'Session\InterfaceName'
+      value: "{{ qbittorrent_vpn_interface }}"
+    - section: BitTorrent
+      option: 'Session\Port'
+      value: "{{ qbittorrent_listen_port }}"
+    - section: BitTorrent
+      option: 'Session\DefaultSavePath'
+      value: "{{ qbittorrent_complete_directory }}"
+    - section: BitTorrent
+      option: 'Session\TempPath'
+      value: "{{ qbittorrent_incomplete_directory }}"
+    - section: BitTorrent
+      option: 'Session\TempPathEnabled'
+      value: 'true'
+    - section: Preferences
+      option: 'WebUI\Address'
+      value: "{{ qbittorrent_webui_address }}"
+    - section: Preferences
+      option: 'WebUI\Port'
+      value: "{{ qbittorrent_webui_port }}"
+    - section: Preferences
+      option: 'WebUI\LocalHostAuth'
+      value: 'true'
+    - section: Preferences
+      option: 'WebUI\AuthSubnetWhitelistEnabled'
+      value: 'false'
+    - section: Preferences
+      option: 'WebUI\CSRFProtection'
+      value: 'true'
+    - section: Preferences
+      option: 'WebUI\HostHeaderValidation'
+      value: 'true'
+    - section: Preferences
+      option: 'WebUI\ServerDomains'
+      value: "{{ qbittorrent_webui_server_domains }}"
+    - section: BitTorrent
+      option: 'Session\LSDEnabled'
+      value: 'false'
+    - section: Network
+      option: 'PortForwardingEnabled'
+      value: 'false'
+  no_log: true
+  diff: false
+  when: not qbittorrent_start_service | bool
+
+- name: Verify VPN tunnel interface exists
+  ansible.builtin.command:
+    cmd: "/usr/sbin/ip link show dev {{ qbittorrent_vpn_interface }}"
+  changed_when: false
+  when: qbittorrent_start_service | bool
+
+- name: Verify VPN firewall table exists
+  ansible.builtin.command:
+    cmd: /usr/sbin/nft list table inet vpn_filter
+  changed_when: false
+  when: qbittorrent_start_service | bool
+
+- name: Enable and start qBittorrent service
+  ansible.builtin.systemd_service:
+    name: qbittorrent.service
+    enabled: true
+    state: started
+  when: qbittorrent_start_service | bool

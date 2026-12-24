@@ -1,0 +1,27 @@
+---
+qbittorrent_user: litescript
+qbittorrent_group: litescript
+
+qbittorrent_webui_port: 8080
+qbittorrent_listen_port: 35048
+
+qbittorrent_complete_directory: /srv/torrents/complete
+qbittorrent_incomplete_directory: /srv/torrents/incomplete
+
+qbittorrent_vpn_interface: tun0
+qbittorrent_vpn_service: openvpn-client@nordvpn.service
+
+qbittorrent_start_service: false
+qbittorrent_update_cache: true
+
+qbittorrent_storage_mount: /srv/torrents
+
+qbittorrent_home: /home/litescript
+qbittorrent_config_directory: "{{ qbittorrent_home }}/.config/qBittorrent"
+qbittorrent_data_directory: "{{ qbittorrent_home }}/.local/share/qBittorrent"
+
+qbittorrent_webui_address: '*'
+
+qbittorrent_config_file: "{{ qbittorrent_config_directory }}/qBittorrent.conf"
+
+qbittorrent_webui_server_domains: 'localhost;127.0.0.1'

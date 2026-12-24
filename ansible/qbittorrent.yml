@@ -1,0 +1,8 @@
+---
+- name: Configure qBittorrent
+  hosts: qbittorrent_hosts
+  gather_facts: true
+  become: true
+
+  roles:
+    - qbittorrent

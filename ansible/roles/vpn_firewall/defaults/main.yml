@@ -10,3 +10,5 @@ vpn_firewall_nfs_port: 2049
 vpn_firewall_enable: false
 
 vpn_firewall_update_cache: true
+
+vpn_firewall_management_tcp_ports: []

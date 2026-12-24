@@ -1,0 +1,34 @@
+# Managed by Ansible. Do not edit manually.
+
+[Unit]
+Description=qBittorrent headless service
+Wants=network-online.target
+Requires=nftables.service
+BindsTo={{ qbittorrent_vpn_service }}
+After=network-online.target nftables.service {{ qbittorrent_vpn_service }}
+RequiresMountsFor={{ qbittorrent_storage_mount }}
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User={{ qbittorrent_user }}
+Group={{ qbittorrent_group }}
+Environment=HOME={{ qbittorrent_home }}
+WorkingDirectory={{ qbittorrent_home }}
+UMask=0002
+
+ExecStartPre=/usr/bin/mountpoint -q {{ qbittorrent_storage_mount }}
+ExecStartPre=/usr/sbin/ip link show dev {{ qbittorrent_vpn_interface }}
+ExecStartPre=+/usr/sbin/nft list table inet vpn_filter
+
+ExecStart=/usr/bin/qbittorrent-nox --webui-port={{ qbittorrent_webui_port }}
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=60s
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target {{ qbittorrent_vpn_service }}

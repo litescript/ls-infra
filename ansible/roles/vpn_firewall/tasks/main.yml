@@ -16,6 +16,12 @@
       - vpn_firewall_remote_ports | length > 0
       - vpn_firewall_remote_ports | min >= 1
       - vpn_firewall_remote_ports | max <= 65535
+      - vpn_firewall_management_tcp_ports is sequence
+      - vpn_firewall_management_tcp_ports is not string
+      - vpn_firewall_management_tcp_ports is not mapping
+      - vpn_firewall_management_tcp_ports | reject('integer') | list | length == 0
+      - vpn_firewall_management_tcp_ports | reject('ge', 1) | list | length == 0
+      - vpn_firewall_management_tcp_ports | reject('le', 65535) | list | length == 0
     fail_msg: "Invalid VPN firewall configuration."
 
 - name: Install nftables
