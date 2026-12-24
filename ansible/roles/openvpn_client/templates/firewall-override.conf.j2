@@ -1,0 +1,11 @@
+# Managed by Ansible. Do not edit manually.
+
+[Unit]
+Requires=nftables.service
+After=nftables.service
+BindsTo=nftables.service
+
+[Service]
+ExecStartPre=/usr/sbin/nft list table inet vpn_filter
+Restart=on-failure
+RestartSec=5s

@@ -1,0 +1,9 @@
+---
+openvpn_client_name: nordvpn
+openvpn_client_interface: tun0
+
+openvpn_client_config_directory: /etc/openvpn/client
+
+openvpn_client_start_service: false
+
+openvpn_client_update_cache: true

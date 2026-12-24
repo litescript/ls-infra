@@ -1,0 +1,12 @@
+---
+vpn_firewall_lan_interface: eth0
+vpn_firewall_tunnel_interface: tun0
+
+vpn_firewall_management_network: "192.168.1.0/24"
+
+vpn_firewall_ssh_port: 22
+vpn_firewall_nfs_port: 2049
+
+vpn_firewall_enable: false
+
+vpn_firewall_update_cache: true

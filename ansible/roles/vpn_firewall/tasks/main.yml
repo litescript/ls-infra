@@ -1,0 +1,64 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_release'] == 'trixie'
+    fail_msg: "This role currently supports Debian 13."
+
+- name: Validate VPN firewall configuration
+  ansible.builtin.assert:
+    that:
+      - vpn_firewall_lan_interface is match('^[a-zA-Z0-9_-]{1,15}$')
+      - vpn_firewall_tunnel_interface is match('^[a-zA-Z0-9_-]{1,15}$')
+      - vpn_firewall_lan_interface != vpn_firewall_tunnel_interface
+      - vpn_firewall_lan_interface in ansible_facts['interfaces']
+      - vpn_firewall_remote_ports | length > 0
+      - vpn_firewall_remote_ports | min >= 1
+      - vpn_firewall_remote_ports | max <= 65535
+    fail_msg: "Invalid VPN firewall configuration."
+
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    update_cache: "{{ vpn_firewall_update_cache | bool }}"
+    cache_valid_time: 3600
+    policy_rc_d: 101
+
+- name: Ensure nftables systemd override directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Prevent automatic firewall removal on service stop
+  ansible.builtin.template:
+    src: nftables-override.conf.j2
+    dest: /etc/systemd/system/nftables.service.d/override.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd daemon
+
+- name: Deploy VPN firewall configuration
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/nft --check --file %s
+  notify: Reload VPN firewall
+
+- name: Apply pending VPN firewall changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start VPN firewall
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    enabled: true
+    state: started
+  when: vpn_firewall_enable | bool

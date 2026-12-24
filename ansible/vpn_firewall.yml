@@ -1,0 +1,8 @@
+---
+- name: Configure VPN firewall
+  hosts: vpn_firewall_hosts
+  gather_facts: true
+  become: true
+
+  roles:
+    - vpn_firewall

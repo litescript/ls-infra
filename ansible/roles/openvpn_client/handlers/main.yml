@@ -1,0 +1,10 @@
+---
+- name: Reload systemd daemon
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Restart OpenVPN client
+  ansible.builtin.systemd_service:
+    name: "openvpn-client@{{ openvpn_client_name }}.service"
+    state: restarted
+  when: openvpn_client_start_service | bool

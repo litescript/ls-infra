@@ -1,0 +1,123 @@
+---
+- name: Validate supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_release'] == 'trixie'
+    fail_msg: "This role currently supports Debian 13."
+
+- name: Install OpenVPN client packages
+  ansible.builtin.apt:
+    name:
+      - openvpn
+      - openvpn-systemd-resolved
+      - curl
+    state: present
+    update_cache: "{{ openvpn_client_update_cache | bool }}"
+    cache_valid_time: 3600
+    policy_rc_d: 101
+
+- name: Prevent premature VPN activation
+  ansible.builtin.systemd_service:
+    name: "openvpn-client@{{ openvpn_client_name }}.service"
+    state: stopped
+    masked: true
+  when: not openvpn_client_start_service | bool
+
+- name: Validate OpenVPN service credentials
+  ansible.builtin.assert:
+    that:
+      - openvpn_client_username | length > 0
+      - openvpn_client_password | length > 0
+      - openvpn_client_username.splitlines() | length == 1
+      - openvpn_client_password.splitlines() | length == 1
+    fail_msg: "Invalid or missing OpenVPN service credentials."
+  no_log: true
+
+- name: Ensure OpenVPN client configuration directory exists
+  ansible.builtin.file:
+    path: "{{ openvpn_client_config_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Deploy OpenVPN authentication credentials
+  ansible.builtin.copy:
+    content: |
+      {{ openvpn_client_username }}
+      {{ openvpn_client_password }}
+    dest: "{{ openvpn_client_config_directory }}/{{ openvpn_client_name }}-auth.txt"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+  notify: Restart OpenVPN client
+
+- name: Deploy private OpenVPN provider profile
+  ansible.builtin.copy:
+    src: "{{ openvpn_client_profile_source }}"
+    dest: "{{ openvpn_client_config_directory }}/{{ openvpn_client_name }}.ovpn"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+  notify: Restart OpenVPN client
+
+- name: Deploy managed OpenVPN client configuration
+  ansible.builtin.template:
+    src: client.conf.j2
+    dest: "{{ openvpn_client_config_directory }}/{{ openvpn_client_name }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  notify: Restart OpenVPN client
+
+- name: Ensure OpenVPN systemd override directory exists
+  ansible.builtin.file:
+    path: "/etc/systemd/system/openvpn-client@{{ openvpn_client_name }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy OpenVPN firewall dependency
+  ansible.builtin.template:
+    src: firewall-override.conf.j2
+    dest: "/etc/systemd/system/openvpn-client@{{ openvpn_client_name }}.service.d/firewall.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd daemon
+    - Restart OpenVPN client
+
+- name: Verify VPN firewall is active
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: systemctl is-active nftables.service
+  changed_when: false
+  when: openvpn_client_start_service | bool
+
+- name: Verify VPN firewall table exists
+  ansible.builtin.command:
+    cmd: /usr/sbin/nft list table inet vpn_filter
+  changed_when: false
+  when: openvpn_client_start_service | bool
+
+- name: Unmask OpenVPN client service
+  ansible.builtin.systemd_service:
+    name: "openvpn-client@{{ openvpn_client_name }}.service"
+    masked: false
+  when: openvpn_client_start_service | bool
+
+- name: Apply pending systemd changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start OpenVPN client service
+  ansible.builtin.systemd_service:
+    name: "openvpn-client@{{ openvpn_client_name }}.service"
+    enabled: true
+    state: started
+  when: openvpn_client_start_service | bool

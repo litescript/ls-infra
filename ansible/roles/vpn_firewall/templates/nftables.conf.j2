@@ -1,0 +1,70 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible. Do not edit manually.
+
+flush ruleset
+
+define lan_if = "{{ vpn_firewall_lan_interface }}"
+define vpn_if = "{{ vpn_firewall_tunnel_interface }}"
+define management_net = {{ vpn_firewall_management_network }}
+define nas_ip = {{ vpn_firewall_nas_ipv4 }}
+define vpn_remote = {{ vpn_firewall_remote_ipv4 }}
+define vpn_ports = { {{ vpn_firewall_remote_ports | join(', ') }} }
+
+table inet vpn_filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iifname "lo" counter accept
+        ct state invalid counter drop
+
+        # DHCP responses
+        iifname $lan_if meta nfproto ipv4 udp sport 67 udp dport 68 counter accept
+
+        # LAN administration
+        iifname $lan_if ip saddr $management_net tcp dport {{ vpn_firewall_ssh_port }} ct state { new, established } counter accept
+
+        # NAS responses
+        iifname $lan_if ip saddr $nas_ip tcp sport {{ vpn_firewall_nfs_port }} ct state established counter accept
+
+        # VPN transport responses
+        iifname $lan_if ip saddr $vpn_remote udp sport $vpn_ports ct state established counter accept
+
+        # Related IPv4 network errors
+        iifname $lan_if ip protocol icmp ct state related counter accept
+
+        # Established tunnel traffic
+        iifname $vpn_if meta nfproto ipv4 ct state { established, related } counter accept
+
+        counter drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        counter drop
+    }
+
+    chain output {
+        type filter hook output priority filter; policy drop;
+
+        oifname "lo" counter accept
+        ct state invalid counter drop
+
+        # DHCP requests
+        oifname $lan_if meta nfproto ipv4 udp sport 68 udp dport 67 counter accept
+
+        # LAN administration responses
+        oifname $lan_if ip daddr $management_net tcp sport {{ vpn_firewall_ssh_port }} ct state established counter accept
+
+        # NAS access
+        oifname $lan_if ip daddr $nas_ip tcp dport {{ vpn_firewall_nfs_port }} ct state { new, established } counter accept
+
+        # VPN transport, restricted to root-owned sockets
+        oifname $lan_if ip daddr $vpn_remote udp dport $vpn_ports meta skuid 0 counter accept
+
+        # Internet traffic exclusively through the tunnel
+        oifname $vpn_if meta nfproto ipv4 counter accept
+
+        counter drop
+    }
+}

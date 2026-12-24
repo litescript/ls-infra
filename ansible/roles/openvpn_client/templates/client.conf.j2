@@ -1,0 +1,23 @@
+# Managed by Ansible. Do not edit manually.
+
+config {{ openvpn_client_config_directory }}/{{ openvpn_client_name }}.ovpn
+
+# Deterministic tunnel interface
+dev {{ openvpn_client_interface }}
+disable-dco
+
+# Non-interactive service authentication
+auth-user-pass {{ openvpn_client_config_directory }}/{{ openvpn_client_name }}-auth.txt
+auth-nocache
+
+# Full-tunnel IPv4 routing
+pull-filter ignore "redirect-gateway"
+redirect-gateway def1
+
+# Resolver integration
+script-security 2
+up /etc/openvpn/update-systemd-resolved
+down /etc/openvpn/update-systemd-resolved
+down-pre
+up-restart
+dhcp-option DOMAIN-ROUTE .

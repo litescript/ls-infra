@@ -1,0 +1,8 @@
+---
+- name: Configure OpenVPN client
+  hosts: openvpn_client_hosts
+  gather_facts: true
+  become: true
+
+  roles:
+    - openvpn_client
