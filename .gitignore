@@ -56,3 +56,17 @@ crash.*.log
 
 # Temporary bootstrap inventories
 /ansible/bootstrap-test*.ini
+
+# VPN profiles and private cryptographic material
+*.ovpn
+*.key
+*.pem
+*.p12
+*.pfx
+
+# VPN credentials and private configuration
+/ansible/files/private/
+**/vpn-private/
+**/openvpn-auth.txt
+**/auth-user-pass.txt
+**/nordvpn-auth.txt
