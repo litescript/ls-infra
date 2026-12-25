@@ -1,0 +1,11 @@
+# Managed by Ansible. Do not edit manually.
+
+[Interface]
+Address = {{ wireguard_ingress_address }}
+ListenPort = {{ wireguard_ingress_listen_port }}
+PrivateKey = {{ wireguard_ingress_private_key }}
+MTU = {{ wireguard_ingress_mtu }}
+
+[Peer]
+PublicKey = {{ wireguard_ingress_peer_public_key }}
+AllowedIPs = {{ wireguard_ingress_peer_allowed_ips | join(', ') }}

@@ -1,0 +1,52 @@
+---
+torrentpal_user: torrentpal
+torrentpal_group: nasgroup
+torrentpal_home: /home/torrentpal
+
+torrentpal_install_directory: /opt/torrentpal
+torrentpal_binary_path: /opt/torrentpal/torrent-tui
+
+torrentpal_web_port: 7681
+torrentpal_qbittorrent_url: http://127.0.0.1:8080
+
+torrentpal_download_directory: /srv/torrents/complete
+torrentpal_nas_mount: /mnt/nas
+
+torrentpal_start_service: false
+torrentpal_update_cache: true
+
+torrentpal_ttyd_version: '1.7.7'
+torrentpal_ttyd_binary_path: "{{ torrentpal_install_directory }}/ttyd"
+
+torrentpal_config_directory: "{{ torrentpal_home }}/.config/torrent-tui"
+torrentpal_config_file: "{{ torrentpal_config_directory }}/config.toml"
+
+torrentpal_launcher_path: "{{ torrentpal_install_directory }}/run-torrent-tui.sh"
+
+torrentpal_vpn_interface: tun0
+torrentpal_vpn_service: openvpn-client@nordvpn.service
+
+torrentpal_vpn_status_script: "{{ torrentpal_install_directory }}/vpn-status.sh"
+torrentpal_vpn_connect_script: "{{ torrentpal_install_directory }}/vpn-connect.sh"
+
+torrentpal_movie_library: "{{ torrentpal_nas_mount }}/Movies"
+torrentpal_tv_library: "{{ torrentpal_nas_mount }}/TV"
+
+torrentpal_sort_search_col: 2
+torrentpal_sort_search_asc: false
+
+torrentpal_sort_downloads_col: 7
+torrentpal_sort_downloads_asc: true
+
+torrentpal_sort_completed_col: 1
+torrentpal_sort_completed_asc: false
+
+torrentpal_sources: []
+
+torrentpal_qbittorrent_service: qbittorrent.service
+torrentpal_listen_address: '127.0.0.1'
+
+torrentpal_proxy_ipv4: ''
+torrentpal_proxy_gateway: ''
+torrentpal_networkd_filename: 10-netplan-eth0.network
+torrentpal_lan_interface: eth0

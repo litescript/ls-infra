@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Managed by Ansible. Do not edit manually.
+
+set -euo pipefail
+
+systemctl is-active --quiet {{ torrentpal_vpn_service }}
+
+/usr/sbin/ip -4 address show dev {{ torrentpal_vpn_interface }} |
+    grep -q 'inet '
+
+/usr/sbin/ip -4 route get 1.1.1.1 |
+    grep -q 'dev {{ torrentpal_vpn_interface }} '
+
+printf 'Status: Connected\n'
+printf 'Server: NordVPN\n'

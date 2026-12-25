@@ -1,0 +1,135 @@
+---
+- name: Verify supported WireGuard ingress platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'AlmaLinux'
+      - ansible_facts['distribution_major_version'] == '8'
+      - ansible_facts['architecture'] == 'x86_64'
+
+- name: Import verified ELRepo signing keys
+  ansible.builtin.rpm_key:
+    key: "{{ item.url }}"
+    fingerprint: "{{ item.fingerprint }}"
+    state: present
+  loop: "{{ wireguard_ingress_elrepo_keys }}"
+  loop_control:
+    label: "{{ item.fingerprint }}"
+
+- name: Install ELRepo repository definition
+  ansible.builtin.dnf:
+    name: "{{ wireguard_ingress_elrepo_release_url }}"
+    state: present
+    disable_gpg_check: false
+
+- name: Disable ELRepo for general package transactions
+  community.general.ini_file:
+    path: /etc/yum.repos.d/elrepo.repo
+    section: elrepo
+    option: enabled
+    value: '0'
+    no_extra_spaces: true
+    mode: '0644'
+
+- name: Configure reliable ELRepo repository access
+  community.general.ini_file:
+    path: /etc/yum.repos.d/elrepo.repo
+    section: elrepo
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    no_extra_spaces: true
+    mode: '0644'
+  loop:
+    - option: mirrorlist
+      value: ''
+    - option: baseurl
+      value: "{{ wireguard_ingress_elrepo_baseurl }}"
+    - option: timeout
+      value: "{{ wireguard_ingress_elrepo_timeout }}"
+    - option: retries
+      value: "{{ wireguard_ingress_elrepo_retries }}"
+  loop_control:
+    label: "{{ item.option }}"
+
+- name: Install WireGuard kernel module and userspace tools
+  ansible.builtin.dnf:
+    name:
+      - kmod-wireguard
+      - wireguard-tools
+    state: present
+    enablerepo:
+      - elrepo
+    exclude:
+      - 'kernel*'
+    disable_gpg_check: false
+
+- name: Verify WireGuard identity configuration
+  ansible.builtin.assert:
+    that:
+      - wireguard_ingress_private_key is match('^[A-Za-z0-9+/]{43}=$')
+      - wireguard_ingress_peer_public_key is match('^[A-Za-z0-9+/]{43}=$')
+  no_log: true
+
+- name: Ensure WireGuard configuration directory exists
+  ansible.builtin.file:
+    path: "{{ wireguard_ingress_config_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Deploy WireGuard ingress configuration
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "{{ wireguard_ingress_config_directory }}/{{ wireguard_ingress_interface }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+  notify: Restart WireGuard ingress
+
+- name: Query permanent WireGuard firewall authorization
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ wireguard_ingress_firewall_zone }}"
+      - "--query-rich-rule={{ wireguard_ingress_firewall_rule }}"
+  register: wireguard_ingress_firewall_permanent
+  changed_when: false
+  failed_when: wireguard_ingress_firewall_permanent.rc not in [0, 1]
+
+- name: Persist WireGuard firewall authorization
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ wireguard_ingress_firewall_zone }}"
+      - "--add-rich-rule={{ wireguard_ingress_firewall_rule }}"
+  when: wireguard_ingress_firewall_permanent.rc == 1
+  changed_when: true
+
+- name: Query runtime WireGuard firewall authorization
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - "--zone={{ wireguard_ingress_firewall_zone }}"
+      - "--query-rich-rule={{ wireguard_ingress_firewall_rule }}"
+  register: wireguard_ingress_firewall_runtime
+  changed_when: false
+  failed_when: wireguard_ingress_firewall_runtime.rc not in [0, 1]
+
+- name: Apply runtime WireGuard firewall authorization
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - "--zone={{ wireguard_ingress_firewall_zone }}"
+      - "--add-rich-rule={{ wireguard_ingress_firewall_rule }}"
+  when: wireguard_ingress_firewall_runtime.rc == 1
+  changed_when: true
+
+- name: Manage WireGuard ingress service
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wireguard_ingress_interface }}.service"
+    enabled: "{{ wireguard_ingress_start_service | bool }}"
+    state: "{{ 'started' if wireguard_ingress_start_service | bool else 'stopped' }}"

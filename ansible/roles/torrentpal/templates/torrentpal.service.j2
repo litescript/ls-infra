@@ -1,0 +1,35 @@
+# Managed by Ansible. Do not edit manually.
+
+[Unit]
+Description=TorrentPal Web Terminal
+Requires=nftables.service
+BindsTo={{ torrentpal_qbittorrent_service }}
+After=network-online.target nftables.service {{ torrentpal_qbittorrent_service }}
+Wants=network-online.target
+RequiresMountsFor={{ torrentpal_download_directory }} {{ torrentpal_nas_mount }}
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User={{ torrentpal_user }}
+Group={{ torrentpal_group }}
+WorkingDirectory={{ torrentpal_home }}
+Environment=HOME={{ torrentpal_home }}
+UMask=0002
+
+ExecStart={{ torrentpal_ttyd_binary_path }} --interface {{ torrentpal_listen_address }} --port {{ torrentpal_web_port }} --writable --check-origin {{ torrentpal_launcher_path }}
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ torrentpal_config_directory }}
+ReadWritePaths={{ torrentpal_download_directory }}
+ReadWritePaths={{ torrentpal_nas_mount }}
+
+[Install]
+WantedBy=multi-user.target {{ torrentpal_qbittorrent_service }}

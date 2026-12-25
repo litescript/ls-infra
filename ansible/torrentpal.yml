@@ -1,0 +1,8 @@
+---
+- name: Configure TorrentPal
+  hosts: torrentpal_hosts
+  become: true
+  gather_facts: true
+
+  roles:
+    - torrentpal

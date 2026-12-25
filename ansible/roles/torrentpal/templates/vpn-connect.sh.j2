@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Managed by Ansible. Do not edit manually.
+
+set -euo pipefail
+
+for attempt in $(seq 1 20); do
+    if {{ torrentpal_vpn_status_script }} >/dev/null 2>&1; then
+        exit 0
+    fi
+
+    sleep 5
+done
+
+exit 1

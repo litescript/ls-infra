@@ -1,0 +1,6 @@
+---
+- name: Restart WireGuard ingress
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wireguard_ingress_interface }}.service"
+    state: restarted
+  when: wireguard_ingress_start_service | bool

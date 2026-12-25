@@ -73,6 +73,58 @@ a restricted HTTPS push endpoint using a systemd timer.
 - Red Hat prerequisites are validated rather than
   automatically installed.
 
+## Encrypted application ingress
+
+Public application ingress is provided by a VPS running
+Caddy and Authelia. A dedicated WireGuard tunnel connects
+the VPS to the internal network gateway.
+
+### Security boundaries
+
+- Public HTTPS termination and authentication.
+- Encrypted transport between the VPS and network gateway.
+- Explicit application-specific gateway firewall rules.
+- Independent application host firewall enforcement.
+- Restricted peer routes without default gateway changes.
+- WireGuard private keys retrieved from an encrypted
+  password store during Ansible execution.
+
+The WireGuard deployment is managed through a standalone
+Ansible role with explicit service activation, repository
+trust verification, and source-restricted UDP ingress.
+
+### VPN-isolated application hosting
+
+Applications requiring independent outbound VPN connectivity
+use a dedicated guest with separate storage, firewall,
+VPN, and application configuration roles.
+
+The guest enforces a default-deny nftables policy and
+restricts outbound internet traffic to its VPN interface.
+
+Inbound reverse proxy connections use an explicitly
+authorized source address and dedicated return route.
+Connection tracking restricts physical-interface application
+responses to proxy-initiated connections.
+
+Application services use systemd dependency relationships
+to stop when their required VPN services become unavailable
+and recover when connectivity is restored.
+
+Application artifacts are verified against declared
+SHA-256 checksums before deployment.
+
+### Known limitations
+
+- Gateway and reverse proxy configuration remain manually
+  managed.
+- Traffic between the internal gateway and application
+  hosts is not independently encrypted.
+- External kernel module compatibility must be verified
+  following VPS kernel upgrades.
+- Full disaster recovery and continuous packet-level
+  verification during VPN failure remain pending.
+
 ## Roadmap
 
 - [x] OpenTofu provisioning

@@ -1,0 +1,42 @@
+# Managed by Ansible. Do not edit manually.
+
+[qbittorrent]
+host = "127.0.0.1"
+port = 8080
+username = {{ torrentpal_qbittorrent_username | to_json(ensure_ascii=false) }}
+password = {{ torrentpal_qbittorrent_password | to_json(ensure_ascii=false) }}
+
+[vpn]
+required = true
+use_native = false
+status_script = {{ torrentpal_vpn_status_script | to_json }}
+connect_script = {{ torrentpal_vpn_connect_script | to_json }}
+
+[downloads]
+path = {{ torrentpal_download_directory | to_json }}
+
+[plex]
+movie_library = {{ torrentpal_movie_library | to_json }}
+tv_library = {{ torrentpal_tv_library | to_json }}
+auto_detect = true
+use_sudo = false
+preserve_metadata = false
+
+[sort]
+search_col = {{ torrentpal_sort_search_col }}
+search_asc = {{ torrentpal_sort_search_asc | bool | lower }}
+downloads_col = {{ torrentpal_sort_downloads_col }}
+downloads_asc = {{ torrentpal_sort_downloads_asc | bool | lower }}
+completed_col = {{ torrentpal_sort_completed_col }}
+completed_asc = {{ torrentpal_sort_completed_asc | bool | lower }}
+
+{% for source in torrentpal_sources %}
+[[sources]]
+name = {{ source.name | to_json(ensure_ascii=false) }}
+url = {{ source.url | to_json(ensure_ascii=false) }}
+enabled = {{ source.enabled | bool | lower }}
+{% if source.warning is defined %}
+warning = {{ source.warning | to_json(ensure_ascii=false) }}
+{% endif %}
+
+{% endfor %}

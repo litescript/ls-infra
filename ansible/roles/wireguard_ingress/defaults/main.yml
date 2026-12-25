@@ -1,0 +1,33 @@
+---
+wireguard_ingress_elrepo_keys:
+  - url: https://www.elrepo.org/RPM-GPG-KEY-elrepo.org
+    fingerprint: '96C0104F631547311E0BB1AE309BC305BAADAE52'
+  - url: https://www.elrepo.org/RPM-GPG-KEY-v2-elrepo.org
+    fingerprint: 'B8A755874DA240C9DAC4E71551600989EAA31D4A'
+
+wireguard_ingress_elrepo_release_url: https://www.elrepo.org/elrepo-release-8.el8.elrepo.noarch.rpm
+
+wireguard_ingress_interface: wg-ingress
+wireguard_ingress_start_service: false
+
+wireguard_ingress_elrepo_baseurl: https://elrepo.org/linux/elrepo/el8/x86_64/
+wireguard_ingress_elrepo_timeout: 10
+wireguard_ingress_elrepo_retries: 2
+
+wireguard_ingress_address: '10.77.0.2/30'
+wireguard_ingress_listen_port: 51820
+wireguard_ingress_config_directory: /etc/wireguard
+wireguard_ingress_mtu: 1420
+
+wireguard_ingress_peer_allowed_ips:
+  - '10.77.0.1/32'
+  - '192.168.1.105/32'
+  - '192.168.1.109/32'
+
+wireguard_ingress_firewall_zone: public
+
+wireguard_ingress_firewall_rule: >-
+  rule family="ipv4"
+  source address="{{ wireguard_ingress_endpoint_ipv4 }}/32"
+  port port="{{ wireguard_ingress_listen_port }}"
+  protocol="udp" accept

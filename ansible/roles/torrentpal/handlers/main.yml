@@ -1,0 +1,10 @@
+---
+- name: Reload systemd daemon
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Restart TorrentPal
+  ansible.builtin.systemd_service:
+    name: torrentpal.service
+    state: restarted
+  when: torrentpal_start_service | bool

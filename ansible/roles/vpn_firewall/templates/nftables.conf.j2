@@ -28,6 +28,11 @@ table inet vpn_filter {
         iifname $lan_if ip saddr $management_net tcp dport { {{ vpn_firewall_management_tcp_ports | join(', ') }} } ct state { new, established } counter accept
         {% endif %}
 
+        {% if vpn_firewall_proxy_tcp_ports | length > 0 %}
+        # Authorized reverse proxy ingress
+        iifname $lan_if ip saddr {{ vpn_firewall_proxy_ipv4 }} tcp dport { {{ vpn_firewall_proxy_tcp_ports | join(', ') }} } ct state { new, established } ct direction original counter accept
+        {% endif %}
+
         # NAS responses
         iifname $lan_if ip saddr $nas_ip tcp sport {{ vpn_firewall_nfs_port }} ct state established counter accept
 
@@ -64,6 +69,11 @@ table inet vpn_filter {
         {% if vpn_firewall_management_tcp_ports | length > 0 %}
         # LAN application management responses
         oifname $lan_if ip daddr $management_net tcp sport { {{ vpn_firewall_management_tcp_ports | join(', ') }} } ct state established counter accept
+        {% endif %}
+
+        {% if vpn_firewall_proxy_tcp_ports | length > 0 %}
+        # Authorized reverse proxy responses
+        oifname $lan_if ip daddr {{ vpn_firewall_proxy_ipv4 }} tcp sport { {{ vpn_firewall_proxy_tcp_ports | join(', ') }} } ct state established ct direction reply counter accept
         {% endif %}
 
         # NAS access
