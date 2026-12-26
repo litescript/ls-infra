@@ -1,0 +1,13 @@
+# Managed by Ansible. Do not edit manually.
+
+[Unit]
+Description=Scheduled GIF Maker subtitle indexing
+
+[Timer]
+OnCalendar={{ gif_maker_index_calendar }}
+Persistent=true
+RandomizedDelaySec={{ gif_maker_index_randomized_delay }}
+Unit=gifmaker-index.service
+
+[Install]
+WantedBy=timers.target

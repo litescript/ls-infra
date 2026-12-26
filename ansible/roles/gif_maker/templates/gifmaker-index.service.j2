@@ -1,0 +1,24 @@
+[Unit]
+Description=GIF Maker subtitle indexer
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor={{ gif_maker_media_dir }}
+AssertPathIsMountPoint={{ gif_maker_media_dir }}
+
+[Service]
+Type=oneshot
+User={{ gif_maker_user }}
+Group={{ gif_maker_group }}
+WorkingDirectory={{ gif_maker_install_dir }}
+EnvironmentFile={{ gif_maker_install_dir }}/.env
+
+ExecStart={{ gif_maker_venv_dir }}/bin/python -m app.indexer
+
+TimeoutStartSec=1h
+UMask=0027
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ gif_maker_data_dir }}

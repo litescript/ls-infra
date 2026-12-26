@@ -1,0 +1,7 @@
+---
+proxmox_lxc_mount_deploy: false
+
+proxmox_lxc_mount_snippet_storage: local
+proxmox_lxc_mount_snippet_directory: /var/lib/vz/snippets
+
+proxmox_lxc_mount_containers: []

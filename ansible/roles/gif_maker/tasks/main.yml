@@ -1,0 +1,4 @@
+---
+- name: Deploy GIF Maker application
+  ansible.builtin.include_tasks: deploy.yml
+  when: gif_maker_deploy | bool

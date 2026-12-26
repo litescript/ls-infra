@@ -19,10 +19,7 @@ wireguard_ingress_listen_port: 51820
 wireguard_ingress_config_directory: /etc/wireguard
 wireguard_ingress_mtu: 1420
 
-wireguard_ingress_peer_allowed_ips:
-  - '10.77.0.1/32'
-  - '192.168.1.105/32'
-  - '192.168.1.109/32'
+wireguard_ingress_peer_allowed_ips: []
 
 wireguard_ingress_firewall_zone: public
 

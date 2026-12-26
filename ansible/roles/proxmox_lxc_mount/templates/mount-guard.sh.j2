@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Managed by Ansible. Do not edit manually.
+
+set -euo pipefail
+
+vmid="${1:?Missing container ID}"
+phase="${2:?Missing hook phase}"
+
+if [[ "$phase" != "pre-start" ]]; then
+    exit 0
+fi
+
+if [[ "$vmid" != "{{ item.vmid }}" ]]; then
+    echo "ERROR: Unexpected container ID: $vmid" >&2
+    exit 1
+fi
+
+mount_path={{ item.source_path | quote }}
+expected_source={{ item.expected_source | quote }}
+expected_fstype={{ item.expected_fstype | quote }}
+
+if ! timeout 15 stat "$mount_path/." >/dev/null; then
+    echo "ERROR: Required filesystem unavailable: $mount_path" >&2
+    exit 1
+fi
+
+if ! actual_source=$(findmnt -rn -M "$mount_path" -o SOURCE); then
+    echo "ERROR: Required filesystem not mounted: $mount_path" >&2
+    exit 1
+fi
+
+actual_fstype=$(findmnt -rn -M "$mount_path" -o FSTYPE)
+
+if [[ "$actual_source" != "$expected_source" ]]; then
+    echo "ERROR: Unexpected filesystem source: $actual_source" >&2
+    exit 1
+fi
+
+if [[ "$actual_fstype" != "$expected_fstype" ]]; then
+    echo "ERROR: Unexpected filesystem type: $actual_fstype" >&2
+    exit 1
+fi
+
+echo "PASS: Container $vmid required filesystem verified"

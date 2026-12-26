@@ -1,0 +1,46 @@
+---
+gif_maker_deploy: false
+gif_maker_activate: false
+
+gif_maker_user: gifmaker
+gif_maker_group: gifmaker
+
+gif_maker_install_dir: /opt/gifmaker
+gif_maker_state_dir: /var/lib/gifmaker
+gif_maker_venv_dir: "{{ gif_maker_install_dir }}/.venv"
+gif_maker_data_dir: "{{ gif_maker_state_dir }}/data"
+gif_maker_output_dir: "{{ gif_maker_state_dir }}/out"
+
+gif_maker_media_dir: /mnt/media
+gif_maker_movies_dir: "{{ gif_maker_media_dir }}/Movies"
+gif_maker_tv_dir: "{{ gif_maker_media_dir }}/TV"
+
+gif_maker_listen_address: "127.0.0.1"
+gif_maker_listen_port: 8080
+gif_maker_workers: 1
+
+gif_maker_source_revision: ""
+gif_maker_source_archive: ""
+gif_maker_source_sha256: ""
+
+gif_maker_packages:
+  - python3
+  - python3-venv
+  - python3-packaging
+  - ffmpeg
+  - fontconfig
+  - fonts-dejavu-core
+  - nftables
+
+gif_maker_index_calendar: "*-*-* 00,12:00:00"
+gif_maker_index_randomized_delay: 10m
+
+gif_maker_dependencies_archive: ""
+gif_maker_dependencies_sha256: ""
+gif_maker_dependencies_lock_sha256: ""
+
+gif_maker_dependencies_dir: "/var/cache/gifmaker/dependencies-{{ gif_maker_source_revision }}"
+
+gif_maker_output_retention: 7d
+
+gif_maker_proxy_source_ipv4: ""

@@ -1,0 +1,9 @@
+---
+- name: Configure GIF Maker infrastructure
+  hosts: gif-maker
+  gather_facts: true
+  become: true
+
+  roles:
+    - linux_baseline
+    - gif_maker

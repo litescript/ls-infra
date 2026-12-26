@@ -1,0 +1,329 @@
+---
+- name: Validate GIF Maker deployment configuration
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - gif_maker_source_revision is match('^[0-9a-f]{40}$')
+      - gif_maker_source_sha256 is match('^[0-9a-f]{64}$')
+      - gif_maker_source_archive | length > 0
+      - gif_maker_workers | int == 1
+      - gif_maker_listen_port | int > 0
+      - gif_maker_listen_port | int <= 65535
+    fail_msg: "Invalid GIF Maker deployment configuration"
+
+- name: Inspect source artifact on controller
+  ansible.builtin.stat:
+    path: "{{ gif_maker_source_archive }}"
+    checksum_algorithm: sha256
+    follow: false
+  delegate_to: localhost
+  become: false
+  register: gif_maker_artifact
+
+- name: Verify source artifact integrity
+  ansible.builtin.assert:
+    that:
+      - gif_maker_artifact.stat.exists
+      - gif_maker_artifact.stat.isreg | default(false)
+      - gif_maker_artifact.stat.checksum | default('') == gif_maker_source_sha256
+    fail_msg: "GIF Maker source artifact is missing or has an invalid checksum"
+
+- name: Install application dependencies
+  ansible.builtin.apt:
+    name: "{{ gif_maker_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    update_cache_retries: 5
+    update_cache_retry_max_delay: 12
+
+- name: Ensure application group exists
+  ansible.builtin.group:
+    name: "{{ gif_maker_group }}"
+    system: true
+    state: present
+
+- name: Ensure application account exists
+  ansible.builtin.user:
+    name: "{{ gif_maker_user }}"
+    group: "{{ gif_maker_group }}"
+    home: "{{ gif_maker_state_dir }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: false
+    password_lock: true
+    state: present
+
+- name: Ensure application installation directory exists
+  ansible.builtin.file:
+    path: "{{ gif_maker_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ensure application state directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ gif_maker_user }}"
+    group: "{{ gif_maker_group }}"
+    mode: '0750'
+  loop:
+    - "{{ gif_maker_state_dir }}"
+    - "{{ gif_maker_data_dir }}"
+    - "{{ gif_maker_output_dir }}"
+
+- name: Link application database directory
+  ansible.builtin.file:
+    src: "{{ gif_maker_data_dir }}"
+    dest: "{{ gif_maker_install_dir }}/data"
+    state: link
+    owner: root
+    group: root
+    follow: false
+
+- name: Ensure source artifact staging directory exists
+  ansible.builtin.file:
+    path: /var/cache/gifmaker
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Transfer verified application source artifact
+  ansible.builtin.copy:
+    src: "{{ gif_maker_source_archive }}"
+    dest: "/var/cache/gifmaker/gifmaker-{{ gif_maker_source_revision }}.tar.gz"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Inspect staged source artifact
+  ansible.builtin.stat:
+    path: "/var/cache/gifmaker/gifmaker-{{ gif_maker_source_revision }}.tar.gz"
+    checksum_algorithm: sha256
+  register: gif_maker_staged_artifact
+
+- name: Verify staged source artifact integrity
+  ansible.builtin.assert:
+    that:
+      - gif_maker_staged_artifact.stat.checksum == gif_maker_source_sha256
+    fail_msg: "Staged GIF Maker artifact checksum mismatch"
+
+- name: Extract verified GIF Maker source
+  ansible.builtin.unarchive:
+    src: "/var/cache/gifmaker/gifmaker-{{ gif_maker_source_revision }}.tar.gz"
+    dest: "{{ gif_maker_install_dir }}"
+    remote_src: true
+    owner: root
+    group: root
+    extra_opts:
+      - --strip-components=1
+  notify: Restart GIF Maker application
+
+- name: Create application Python virtual environment
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -m
+      - venv
+      - "{{ gif_maker_venv_dir }}"
+    creates: "{{ gif_maker_venv_dir }}/bin/python"
+
+- name: Validate dependency artifact configuration
+  ansible.builtin.assert:
+    that:
+      - gif_maker_dependencies_archive | length > 0
+      - gif_maker_dependencies_sha256 is match('^[0-9a-f]{64}$')
+      - gif_maker_dependencies_lock_sha256 is match('^[0-9a-f]{64}$')
+    fail_msg: "Invalid GIF Maker dependency artifact configuration"
+
+- name: Inspect dependency artifact on controller
+  ansible.builtin.stat:
+    path: "{{ gif_maker_dependencies_archive }}"
+    checksum_algorithm: sha256
+    follow: false
+  delegate_to: localhost
+  become: false
+  register: gif_maker_dependencies_artifact
+
+- name: Verify dependency artifact integrity
+  ansible.builtin.assert:
+    that:
+      - gif_maker_dependencies_artifact.stat.exists
+      - gif_maker_dependencies_artifact.stat.isreg | default(false)
+      - gif_maker_dependencies_artifact.stat.checksum | default('') == gif_maker_dependencies_sha256
+    fail_msg: "GIF Maker dependency artifact is missing or has an invalid checksum"
+
+- name: Transfer verified dependency artifact
+  ansible.builtin.copy:
+    src: "{{ gif_maker_dependencies_archive }}"
+    dest: "/var/cache/gifmaker/dependencies-{{ gif_maker_source_revision }}.tar.gz"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Inspect staged dependency artifact
+  ansible.builtin.stat:
+    path: "/var/cache/gifmaker/dependencies-{{ gif_maker_source_revision }}.tar.gz"
+    checksum_algorithm: sha256
+  register: gif_maker_staged_dependencies
+
+- name: Verify staged dependency artifact integrity
+  ansible.builtin.assert:
+    that:
+      - gif_maker_staged_dependencies.stat.checksum == gif_maker_dependencies_sha256
+    fail_msg: "Staged GIF Maker dependency artifact checksum mismatch"
+
+- name: Ensure dependency extraction directory exists
+  ansible.builtin.file:
+    path: "{{ gif_maker_dependencies_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Extract verified dependency artifact
+  ansible.builtin.unarchive:
+    src: "/var/cache/gifmaker/dependencies-{{ gif_maker_source_revision }}.tar.gz"
+    dest: "{{ gif_maker_dependencies_dir }}"
+    remote_src: true
+    owner: root
+    group: root
+
+- name: Inspect extracted dependency lock
+  ansible.builtin.stat:
+    path: "{{ gif_maker_dependencies_dir }}/requirements.wheels.lock"
+    checksum_algorithm: sha256
+  register: gif_maker_extracted_lock
+
+- name: Verify extracted dependency lock integrity
+  ansible.builtin.assert:
+    that:
+      - gif_maker_extracted_lock.stat.checksum | default('') == gif_maker_dependencies_lock_sha256
+    fail_msg: "Extracted GIF Maker dependency lock checksum mismatch"
+
+- name: Install locked application dependencies
+  ansible.builtin.pip:
+    requirements: "{{ gif_maker_dependencies_dir }}/requirements.wheels.lock"
+    executable: "{{ gif_maker_venv_dir }}/bin/pip"
+    extra_args: >-
+      --no-index
+      --find-links={{ gif_maker_dependencies_dir }}/wheels
+      --require-hashes
+      --only-binary=:all:
+      --disable-pip-version-check
+      --no-cache-dir
+  notify: Restart GIF Maker application
+
+- name: Deploy GIF Maker environment configuration
+  ansible.builtin.template:
+    src: gifmaker.env.j2
+    dest: "{{ gif_maker_install_dir }}/.env"
+    owner: root
+    group: "{{ gif_maker_group }}"
+    mode: '0640'
+  notify: Restart GIF Maker application
+
+- name: Deploy GIF Maker application service
+  ansible.builtin.template:
+    src: gifmaker.service.j2
+    dest: /etc/systemd/system/gifmaker.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload GIF Maker systemd units
+    - Restart GIF Maker application
+
+- name: Deploy GIF Maker indexing service
+  ansible.builtin.template:
+    src: gifmaker-index.service.j2
+    dest: /etc/systemd/system/gifmaker-index.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload GIF Maker systemd units
+
+- name: Deploy GIF Maker indexing timer
+  ansible.builtin.template:
+    src: gifmaker-index.timer.j2
+    dest: /etc/systemd/system/gifmaker-index.timer
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload GIF Maker systemd units
+    - Restart GIF Maker indexing timer
+
+- name: Configure generated GIF retention
+  ansible.builtin.template:
+    src: gifmaker.tmpfiles.conf.j2
+    dest: /etc/tmpfiles.d/gifmaker.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Validate GIF Maker proxy source
+  ansible.builtin.assert:
+    that:
+      - gif_maker_proxy_source_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+    fail_msg: "GIF Maker requires an explicit IPv4 proxy source"
+
+- name: Ensure nftables configuration directory exists
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy GIF Maker firewall rules
+  ansible.builtin.template:
+    src: gifmaker.nft.j2
+    dest: /etc/nftables.d/gifmaker.nft
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload GIF Maker firewall
+
+- name: Deploy persistent nftables configuration
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: '0644'
+    validate: "/usr/sbin/nft -c -f %s"
+  notify: Reload GIF Maker firewall
+
+- name: Validate complete nftables ruleset
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/nft
+      - -c
+      - -f
+      - /etc/nftables.conf
+  changed_when: false
+
+- name: Ensure nftables service is enabled and running
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    enabled: true
+    state: started
+
+- name: Apply pending firewall configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Manage GIF Maker application activation
+  ansible.builtin.systemd_service:
+    name: gifmaker.service
+    enabled: "{{ gif_maker_activate | bool }}"
+    state: "{{ 'started' if gif_maker_activate | bool else 'stopped' }}"
+
+- name: Manage GIF Maker indexing timer activation
+  ansible.builtin.systemd_service:
+    name: gifmaker-index.timer
+    enabled: "{{ gif_maker_activate | bool }}"
+    state: "{{ 'started' if gif_maker_activate | bool else 'stopped' }}"

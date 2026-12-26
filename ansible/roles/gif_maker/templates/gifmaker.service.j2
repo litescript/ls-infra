@@ -1,0 +1,31 @@
+[Unit]
+Description=GIF Maker application
+Wants=network-online.target
+Requires=nftables.service
+BindsTo=nftables.service
+After=network-online.target nftables.service
+RequiresMountsFor={{ gif_maker_media_dir }}
+AssertPathIsMountPoint={{ gif_maker_media_dir }}
+
+[Service]
+Type=simple
+User={{ gif_maker_user }}
+Group={{ gif_maker_group }}
+WorkingDirectory={{ gif_maker_install_dir }}
+EnvironmentFile={{ gif_maker_install_dir }}/.env
+
+ExecStart={{ gif_maker_venv_dir }}/bin/python -m uvicorn app.main:app --host {{ gif_maker_listen_address }} --port {{ gif_maker_listen_port }} --workers {{ gif_maker_workers }}
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0027
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ gif_maker_state_dir }}
+
+[Install]
+WantedBy=multi-user.target

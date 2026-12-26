@@ -125,6 +125,62 @@ SHA-256 checksums before deployment.
 - Full disaster recovery and continuous packet-level
   verification during VPN failure remain pending.
 
+## Restricted LXC Application Hosting
+
+Application containers are provisioned through OpenTofu and configured through Ansible, with explicit ownership boundaries between provisioning, host-level integration and application deployment.
+
+### Provisioning and storage
+
+- Unprivileged Debian containers provide application isolation without requiring nested virtualization features.
+- OpenTofu manages container identity, resource allocation, network configuration and root storage.
+- Ansible manages host-side bind mounts and startup validation hooks.
+- Required network filesystems are validated before container startup.
+- External media libraries are exposed through read-only bind mounts.
+- Infrastructure lifecycle exclusions prevent conflicting management of Ansible-owned container properties.
+
+### Application deployment
+
+- Application source is deployed from revision-pinned, checksum-verified archives.
+- Python dependencies are resolved against the target runtime and pinned to exact versions and artifact hashes.
+- Dependencies are audited before deployment.
+- Locally built wheels accommodate dependencies distributed only as source archives.
+- Runtime dependency installation uses an offline, checksum-verified wheel bundle.
+- Application code and virtual environments remain root-owned.
+- Dedicated, non-login service accounts receive write access only to required application state directories.
+
+### Service lifecycle
+
+- Application processes and scheduled maintenance tasks are managed through systemd.
+- Application startup requires the expected media mount and active firewall service.
+- Systemd filesystem restrictions and privilege controls reduce application access to the surrounding environment.
+- Ansible handlers distinguish between application restarts, timer restarts, systemd configuration reloads and firewall reloads.
+- Firewall configuration is validated and applied before notified application restarts.
+- Unchanged deployments converge without unnecessary service interruptions.
+
+### Security boundaries
+
+- Application ingress is restricted to an explicitly authorized reverse proxy source.
+- Public access traverses encrypted infrastructure ingress and centralized authentication.
+- Direct access to the application listener from unauthorized network sources is blocked.
+- Firewall rules persist across container reboots.
+- Service dependencies prevent continued application operation when the required firewall service is stopped.
+
+### Backup and recovery
+
+- Container root filesystems participate in scheduled infrastructure backups.
+- External media bind mounts are excluded from container archives.
+- Backup acceptance includes compression integrity, archive readability and required component verification.
+- Deployment artifacts and private environment configuration require independent preservation.
+
+### Known limitations
+
+- Application upgrades are not yet atomic.
+- Dependency hashes establish artifact integrity but do not independently establish publisher trust.
+- Vulnerability audits reflect the available advisory information at the time of execution.
+- Startup mount validation does not provide continuous runtime storage availability monitoring.
+- Container-level reboot acceptance does not establish complete hypervisor cold-start or disaster recovery behavior.
+- Archive verification does not replace a complete restoration exercise.
+
 ## Roadmap
 
 - [x] OpenTofu provisioning

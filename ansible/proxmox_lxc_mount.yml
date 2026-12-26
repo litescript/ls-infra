@@ -1,0 +1,8 @@
+---
+- name: Configure storage-dependent Proxmox containers
+  hosts: hypervisors
+  become: true
+  gather_facts: true
+
+  roles:
+    - proxmox_lxc_mount

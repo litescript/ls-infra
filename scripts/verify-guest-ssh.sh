@@ -6,6 +6,7 @@ umask 077
 hypervisor="${PROXMOX_SSH_HOST:-proxmox}"
 guest_user="${GUEST_SSH_USER:-litescript}"
 identity_file="${GUEST_SSH_KEY:-$HOME/.ssh/id_ed25519_homelab}"
+guest_type="${GUEST_TYPE:-qemu}"
 
 log() {
   printf '[verify-guest] %s\n' "$*" >&2
@@ -23,6 +24,14 @@ fi
 vmid="$1"
 expected_hostname="$2"
 expected_mac="${3,,}"
+
+case "$guest_type" in
+qemu | lxc)
+  ;;
+*)
+  die "Unsupported guest type: $guest_type"
+  ;;
+esac
 
 # Validate arguments before using them in remote commands.
 [[ "$vmid" =~ ^[1-9][0-9]{2,8}$ ]] ||
@@ -52,8 +61,10 @@ pve_ssh() {
 }
 
 guest_exec() {
-  pve_ssh "sudo -n qm guest exec $vmid -- $*" |
-    jq -er '
+  case "$guest_type" in
+  qemu)
+    pve_ssh "sudo -n qm guest exec $vmid -- $*" |
+      jq -er '
             select(
                 .exited == 1 and
                 .exitcode == 0 and
@@ -61,64 +72,81 @@ guest_exec() {
             ) |
             ."out-data"
         '
+    ;;
+  lxc)
+    pve_ssh "sudo -n pct exec $vmid -- $*"
+    ;;
+  esac
 }
 
-# Confirm the VM exists and has the expected name.
-log "Checking VM $vmid on $hypervisor"
+# Confirm the guest exists and has the expected name.
+log "Checking $guest_type guest $vmid on $hypervisor"
 
-vm_config="$(pve_ssh "sudo -n qm config $vmid")"
+case "$guest_type" in
+qemu)
+  vm_config="$(pve_ssh "sudo -n qm config $vmid")"
 
-configured_name="$(
-  awk '$1 == "name:" {print $2}' <<<"$vm_config"
-)"
+  configured_name="$(
+    awk '$1 == "name:" {print $2}' <<<"$vm_config"
+  )"
+  ;;
+lxc)
+  vm_config="$(pve_ssh "sudo -n pct config $vmid")"
+
+  configured_name="$(
+    awk '$1 == "hostname:" {print $2}' <<<"$vm_config"
+  )"
+  ;;
+esac
 
 [[ "$configured_name" == "$expected_hostname" ]] ||
-  die "Proxmox VM name does not match expected hostname"
+  die "Proxmox guest name does not match expected hostname"
 
-# Wait for the guest agent to become available.
-log "Waiting for QEMU guest agent"
+if [[ "$guest_type" == qemu ]]; then
+  # Wait for the guest agent to become available.
+  log "Waiting for QEMU guest agent"
 
-agent_ready=false
+  agent_ready=false
 
-for ((attempt = 1; attempt <= 30; attempt++)); do
-  if pve_ssh "sudo -n qm agent $vmid ping" \
-    >/dev/null 2>&1; then
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    if pve_ssh "sudo -n qm agent $vmid ping" \
+      >/dev/null 2>&1; then
 
-    agent_ready=true
-    break
-  fi
+      agent_ready=true
+      break
+    fi
 
-  sleep 2
-done
+    sleep 2
+  done
 
-[[ "$agent_ready" == true ]] ||
-  die "Guest agent did not become available"
+  [[ "$agent_ready" == true ]] ||
+    die "Guest agent did not become available"
 
-# Confirm cloud-init has completed successfully.
-log "Waiting for cloud-init"
+  # Confirm cloud-init has completed successfully.
+  log "Waiting for cloud-init"
 
-cloud_result="$(
-  pve_ssh "sudo -n qm guest exec $vmid --timeout 180 -- /usr/bin/cloud-init status --wait --format json"
-)"
+  cloud_result="$(
+    pve_ssh "sudo -n qm guest exec $vmid --timeout 180 -- /usr/bin/cloud-init status --wait --format json"
+  )"
 
-cloud_exit="$(
-  jq -er '
+  cloud_exit="$(
+    jq -er '
         select(.exited == 1 and ."out-truncated" == 0) |
         .exitcode
     ' <<<"$cloud_result"
-)"
+  )"
 
-cloud_status="$(
-  jq -er '."out-data" | fromjson' <<<"$cloud_result"
-)"
+  cloud_status="$(
+    jq -er '."out-data" | fromjson' <<<"$cloud_result"
+  )"
 
-case "$cloud_exit" in
-0)
-  log "Cloud-init completed"
-  ;;
-2)
-  # Accept only the known upstream deprecation warning.
-  jq -e '
+  case "$cloud_exit" in
+  0)
+    log "Cloud-init completed"
+    ;;
+  2)
+    # Accept only the known upstream deprecation warning.
+    jq -e '
             .status == "done" and
             .extended_status == "degraded done" and
             .errors == [] and
@@ -133,14 +161,31 @@ case "$cloud_exit" in
                 )
             )
         ' <<<"$cloud_status" >/dev/null ||
-    die "Unexpected cloud-init recoverable errors"
+      die "Unexpected cloud-init recoverable errors"
 
-  log "Cloud-init completed with known deprecation warnings"
-  ;;
-*)
-  die "Cloud-init failed with exit code $cloud_exit"
-  ;;
-esac
+    log "Cloud-init completed with known deprecation warnings"
+    ;;
+  *)
+    die "Cloud-init failed with exit code $cloud_exit"
+    ;;
+  esac
+else
+  log "Waiting for LXC command execution"
+
+  container_ready=false
+
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    if guest_exec /usr/bin/true >/dev/null 2>&1; then
+      container_ready=true
+      break
+    fi
+
+    sleep 2
+  done
+
+  [[ "$container_ready" == true ]] ||
+    die "Container did not become available"
+fi
 
 # Confirm the hostname inside the guest.
 actual_hostname="$(guest_exec /usr/bin/hostname)"
@@ -160,12 +205,14 @@ machine_id="$(guest_exec /usr/bin/cat /etc/machine-id)"
 # Discover the IPv4 address belonging to the expected MAC.
 log "Discovering guest IPv4 address"
 
-interfaces="$(
-  pve_ssh "sudo -n qm guest cmd $vmid network-get-interfaces"
-)"
+case "$guest_type" in
+qemu)
+  interfaces="$(
+    pve_ssh "sudo -n qm guest cmd $vmid network-get-interfaces"
+  )"
 
-guest_ip="$(
-  jq -er --arg mac "$expected_mac" '
+  guest_ip="$(
+    jq -er --arg mac "$expected_mac" '
         [
             .[] |
             select(
@@ -182,11 +229,36 @@ guest_ip="$(
         else error("Expected exactly one usable IPv4 address")
         end
     ' <<<"$interfaces"
-)" || die "Cannot identify a unique IPv4 address for MAC $expected_mac"
+  )" || die "Cannot identify a unique IPv4 address for MAC $expected_mac"
+  ;;
+lxc)
+  interfaces="$(guest_exec /usr/sbin/ip -j address show)"
+
+  guest_ip="$(
+    jq -er --arg mac "$expected_mac" '
+        [
+            .[] |
+            select(
+                (.address // "" | ascii_downcase) == $mac
+            ) |
+            .addr_info[]? |
+            select(.family == "inet") |
+            .local |
+            select(
+                test("^(127\\.|169\\.254\\.|0\\.)") | not
+            )
+        ] |
+        if length == 1 then .[0]
+        else error("Expected exactly one usable IPv4 address")
+        end
+    ' <<<"$interfaces"
+  )" || die "Cannot identify a unique IPv4 address for MAC $expected_mac"
+  ;;
+esac
 
 log "Guest IPv4: $guest_ip"
 
-# Retrieve the trusted SSH host key via QEMU guest agent.
+# Retrieve the trusted SSH host key through the hypervisor.
 trusted_key="$(
   guest_exec /usr/bin/cat /etc/ssh/ssh_host_ed25519_key.pub |
     awk '$1 == "ssh-ed25519" && NF >= 2 {print $1, $2}'

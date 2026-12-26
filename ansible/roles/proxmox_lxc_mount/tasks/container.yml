@@ -1,0 +1,114 @@
+---
+- name: Validate container mount definition
+  ansible.builtin.assert:
+    that:
+      - item.vmid is integer
+      - item.vmid >= 100
+      - item.source_path is match('^/[^,]+$')
+      - item.target_path is match('^/[^,]+$')
+      - item.expected_source | length > 0
+      - item.expected_fstype in ['nfs', 'nfs4']
+      - item.mount_slot is match('^mp[0-9]+$')
+    fail_msg: "Invalid container mount definition."
+
+- name: Determine desired container configuration
+  ansible.builtin.set_fact:
+    proxmox_lxc_mount_hook_name: "lxc-{{ item.vmid }}-mount-guard.sh"
+    proxmox_lxc_mount_desired: >-
+      {{ item.source_path }},mp={{ item.target_path }},ro=1
+
+- name: Determine desired hookscript reference
+  ansible.builtin.set_fact:
+    proxmox_lxc_mount_hook_ref: >-
+      {{ proxmox_lxc_mount_snippet_storage }}:snippets/{{ proxmox_lxc_mount_hook_name }}
+
+- name: Read existing container configuration
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ ansible_facts['hostname'] }}/lxc/{{ item.vmid }}/config"
+      - --output-format
+      - json
+  register: proxmox_lxc_mount_config_raw
+  changed_when: false
+  check_mode: false
+
+- name: Parse existing container configuration
+  ansible.builtin.set_fact:
+    proxmox_lxc_mount_config: >-
+      {{ proxmox_lxc_mount_config_raw.stdout | from_json }}
+
+- name: Determine whether container configuration requires changes
+  ansible.builtin.set_fact:
+    proxmox_lxc_mount_requires_update: >-
+      {{
+        proxmox_lxc_mount_config[item.mount_slot] | default('')
+        != proxmox_lxc_mount_desired
+        or
+        proxmox_lxc_mount_config.hookscript | default('')
+        != proxmox_lxc_mount_hook_ref
+      }}
+
+- name: Read container runtime status
+  ansible.builtin.command:
+    argv:
+      - pct
+      - status
+      - "{{ item.vmid | string }}"
+  register: proxmox_lxc_mount_status
+  changed_when: false
+  check_mode: false
+
+- name: Require stopped container before configuration changes
+  ansible.builtin.assert:
+    that:
+      - "proxmox_lxc_mount_status.stdout | trim == 'status: stopped'"
+    fail_msg: "Stop the container before changing its mount or hookscript."
+  when:
+    - proxmox_lxc_mount_deploy | bool
+    - proxmox_lxc_mount_requires_update | bool
+
+- name: Protect existing unmanaged hookscripts
+  ansible.builtin.assert:
+    that:
+      - >-
+        proxmox_lxc_mount_config.hookscript | default('')
+        in ['', proxmox_lxc_mount_hook_ref]
+    fail_msg: "Container already has an unmanaged hookscript."
+
+- name: Deploy container filesystem guard
+  ansible.builtin.template:
+    src: mount-guard.sh.j2
+    dest: "{{ proxmox_lxc_mount_snippet_directory }}/{{ proxmox_lxc_mount_hook_name }}"
+    owner: root
+    group: root
+    mode: '0755'
+    validate: /usr/bin/bash -n %s
+  when: proxmox_lxc_mount_deploy | bool
+
+- name: Verify required filesystem using deployed guard
+  ansible.builtin.command:
+    argv:
+      - "{{ proxmox_lxc_mount_snippet_directory }}/{{ proxmox_lxc_mount_hook_name }}"
+      - "{{ item.vmid | string }}"
+      - pre-start
+  changed_when: false
+  when:
+    - proxmox_lxc_mount_deploy | bool
+    - not ansible_check_mode
+
+- name: Apply container mount and hookscript configuration
+  ansible.builtin.command:
+    argv:
+      - pct
+      - set
+      - "{{ item.vmid | string }}"
+      - "--{{ item.mount_slot }}"
+      - "{{ proxmox_lxc_mount_desired }}"
+      - --hookscript
+      - "{{ proxmox_lxc_mount_hook_ref }}"
+  changed_when: true
+  when:
+    - proxmox_lxc_mount_deploy | bool
+    - proxmox_lxc_mount_requires_update | bool
