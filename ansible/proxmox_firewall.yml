@@ -1,0 +1,8 @@
+---
+- name: Configure Proxmox host firewall
+  hosts: hypervisors
+  become: true
+  gather_facts: true
+
+  roles:
+    - proxmox_firewall

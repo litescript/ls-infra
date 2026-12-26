@@ -1,0 +1,4 @@
+---
+- name: Configure Proxmox host firewall
+  ansible.builtin.include_tasks: deploy.yml
+  when: proxmox_firewall_deploy | bool

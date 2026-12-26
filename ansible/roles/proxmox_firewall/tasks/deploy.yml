@@ -1,0 +1,259 @@
+---
+- name: Validate supported hypervisor
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['distribution_major_version'] == '13'
+    fail_msg: "Unsupported Proxmox host operating system."
+
+- name: Validate firewall configuration
+  ansible.builtin.assert:
+    that:
+      - proxmox_firewall_management_interface in ansible_facts['interfaces']
+      - proxmox_firewall_management_ipv4 | length > 0
+      - proxmox_firewall_management_tcp_ports | length > 0
+      - 22 in proxmox_firewall_management_tcp_ports
+      - 8006 in proxmox_firewall_management_tcp_ports
+      - proxmox_firewall_policy_in == 'DROP'
+      - proxmox_firewall_policy_out == 'ACCEPT'
+      - proxmox_firewall_rollback_timeout | int >= 120
+      - proxmox_firewall_rollback_timeout | int <= 3600
+    fail_msg: "Invalid or unsafe Proxmox firewall configuration."
+
+- name: Validate authorized IPv4 sources
+  ansible.builtin.assert:
+    that:
+      - item is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}/32$')
+    fail_msg: "Firewall sources must be individual IPv4 hosts."
+  loop: >-
+    {{
+      proxmox_firewall_management_ipv4
+      + proxmox_firewall_ups_clients_ipv4
+      + proxmox_firewall_monitoring_clients_ipv4
+    }}
+
+- name: Inspect Proxmox cluster configuration
+  ansible.builtin.stat:
+    path: /etc/pve/corosync.conf
+  register: proxmox_firewall_corosync
+
+- name: Require standalone Proxmox node
+  ansible.builtin.assert:
+    that:
+      - not proxmox_firewall_corosync.stat.exists
+    fail_msg: "This firewall role currently supports standalone nodes only."
+
+- name: Inspect pending firewall transaction
+  ansible.builtin.stat:
+    path: /var/lib/ls-infra/proxmox-firewall/rollback/armed
+  register: proxmox_firewall_pending_transaction
+
+- name: Require no pending firewall transaction
+  ansible.builtin.assert:
+    that:
+      - not proxmox_firewall_pending_transaction.stat.exists
+    fail_msg: >-
+      A firewall transaction is already pending.
+      Complete acceptance or execute rollback before redeploying.
+
+- name: Inspect existing firewall configuration files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /etc/pve/firewall/cluster.fw
+    - "/etc/pve/nodes/{{ ansible_facts['hostname'] }}/host.fw"
+  register: proxmox_firewall_existing_files
+
+- name: Read existing firewall configuration
+  ansible.builtin.slurp:
+    src: "{{ item.item }}"
+  loop: "{{ proxmox_firewall_existing_files.results }}"
+  when: item.stat.exists
+  register: proxmox_firewall_existing_content
+
+- name: Protect unmanaged firewall configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.content | b64decode).startswith(
+          '# Managed by Ansible - proxmox_firewall'
+        )
+    fail_msg: >-
+      Refusing to overwrite unmanaged firewall configuration:
+      {{ item.source }}
+  loop: "{{ proxmox_firewall_existing_content.results }}"
+  when: not (item.skipped | default(false))
+  loop_control:
+    label: "{{ item.source | default('Absent configuration') }}"
+
+- name: Ensure firewall candidate directory exists
+  ansible.builtin.file:
+    path: /var/lib/ls-infra/proxmox-firewall
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Render candidate cluster firewall configuration
+  ansible.builtin.template:
+    src: cluster.fw.j2
+    dest: /var/lib/ls-infra/proxmox-firewall/cluster.fw
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Render candidate host firewall configuration
+  ansible.builtin.template:
+    src: host.fw.j2
+    dest: /var/lib/ls-infra/proxmox-firewall/host.fw
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Deploy native firewall validation helper
+  ansible.builtin.copy:
+    src: validate-candidate.pl
+    dest: /var/lib/ls-infra/proxmox-firewall/validate-candidate.pl
+    owner: root
+    group: root
+    mode: '0700'
+    validate: /usr/bin/perl -c %s
+
+- name: Compile candidate firewall configuration
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/perl
+      - /var/lib/ls-infra/proxmox-firewall/validate-candidate.pl
+      - /var/lib/ls-infra/proxmox-firewall
+  register: proxmox_firewall_candidate
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Display compiled candidate firewall rules
+  ansible.builtin.debug:
+    var: proxmox_firewall_candidate.stdout_lines
+  when: not ansible_check_mode
+
+- name: Ensure firewall rollback state directory exists
+  ansible.builtin.file:
+    path: /var/lib/ls-infra/proxmox-firewall/rollback
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Deploy firewall rollback helper
+  ansible.builtin.copy:
+    src: rollback.sh
+    dest: /var/lib/ls-infra/proxmox-firewall/rollback.sh
+    owner: root
+    group: root
+    mode: '0700'
+    validate: /usr/bin/bash -n %s
+
+- name: Deploy rollback lifecycle helpers
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/var/lib/ls-infra/proxmox-firewall/{{ item }}"
+    owner: root
+    group: root
+    mode: '0700'
+    validate: /usr/bin/bash -n %s
+  loop:
+    - arm-rollback.sh
+    - disarm-rollback.sh
+
+- name: Deploy guarded firewall installation helper
+  ansible.builtin.copy:
+    src: install-candidate.sh
+    dest: /var/lib/ls-infra/proxmox-firewall/install-candidate.sh
+    owner: root
+    group: root
+    mode: '0700'
+    validate: /usr/bin/bash -n %s
+
+- name: Compare candidate and production firewall configurations
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/cmp
+      - -s
+      - "{{ item.candidate }}"
+      - "{{ item.production }}"
+  loop:
+    - candidate: /var/lib/ls-infra/proxmox-firewall/cluster.fw
+      production: /etc/pve/firewall/cluster.fw
+    - candidate: /var/lib/ls-infra/proxmox-firewall/host.fw
+      production: "/etc/pve/nodes/{{ ansible_facts['hostname'] }}/host.fw"
+  register: proxmox_firewall_comparison
+  changed_when: false
+  failed_when: proxmox_firewall_comparison.rc not in [0, 1, 2]
+  when: not ansible_check_mode
+
+- name: Determine whether firewall installation is required
+  ansible.builtin.set_fact:
+    proxmox_firewall_requires_installation: >-
+      {{
+        proxmox_firewall_comparison.results
+        | rejectattr('rc', 'equalto', 0)
+        | list
+        | length > 0
+      }}
+  when: not ansible_check_mode
+
+- name: Display firewall installation requirement
+  ansible.builtin.debug:
+    var: proxmox_firewall_requires_installation
+  when: not ansible_check_mode
+
+- name: Execute guarded firewall deployment
+  when:
+    - not ansible_check_mode
+    - proxmox_firewall_requires_installation | bool
+  block:
+    - name: Arm automatic firewall rollback
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/bash
+          - /var/lib/ls-infra/proxmox-firewall/arm-rollback.sh
+          - "{{ proxmox_firewall_rollback_timeout | string }}"
+      changed_when: true
+
+    - name: Install validated firewall configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/bash
+          - /var/lib/ls-infra/proxmox-firewall/install-candidate.sh
+      changed_when: true
+
+    - name: Wait for firewall runtime convergence
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/pve-firewall
+          - status
+      register: proxmox_firewall_runtime
+      changed_when: false
+      until: >-
+        proxmox_firewall_runtime.stdout | trim ==
+        (
+          'Status: enabled/running'
+          if proxmox_firewall_activate | bool
+          else 'Status: disabled/running'
+        )
+      retries: 15
+      delay: 2
+
+    - name: Report pending firewall acceptance
+      ansible.builtin.debug:
+        msg:
+          - "Firewall configuration installed."
+          - "Automatic rollback remains armed."
+          - "Independent runtime acceptance is required."
+          - "Rollback timeout: {{ proxmox_firewall_rollback_timeout }} seconds."
+
+  rescue:
+    - name: Report failed firewall deployment
+      ansible.builtin.fail:
+        msg: >-
+          Guarded firewall deployment failed.
+          Inspect the rollback timer and recovery state.
+          Do not disarm automatic recovery.

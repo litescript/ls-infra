@@ -181,6 +181,97 @@ Application containers are provisioned through OpenTofu and configured through A
 - Container-level reboot acceptance does not establish complete hypervisor cold-start or disaster recovery behavior.
 - Archive verification does not replace a complete restoration exercise.
 
+## Hypervisor Firewall Management
+
+The hypervisor management plane is protected by a declaratively managed
+Proxmox firewall using the native firewall configuration format and
+compiler.
+
+The firewall restricts inbound management traffic independently of the
+network perimeter firewall, providing an additional security boundary
+between hosted workloads and the hypervisor.
+
+### Security policy
+
+- Default-deny inbound host traffic.
+- Permissive outbound host traffic.
+- Explicit source and interface restrictions for administrative access.
+- Dedicated allowances for infrastructure monitoring and UPS telemetry.
+- Explicit management port drops preceding automatically generated
+  Proxmox management allowances.
+- IPv4 and IPv6 host filtering.
+- No intentional modification of guest-level firewall policies.
+
+### Guarded deployment lifecycle
+
+Firewall configuration changes follow a guarded deployment process:
+
+1. Validate configuration variables and platform prerequisites.
+2. Verify ownership of existing production configuration.
+3. Render candidate configuration outside the production directory.
+4. Compile candidates using the native Proxmox firewall compiler.
+5. Compare candidate and production configuration.
+6. Capture the exact previous configuration state.
+7. Schedule independent automatic rollback.
+8. Install validated configuration under an exclusive lock.
+9. Wait for firewall daemon convergence.
+10. Perform independent runtime acceptance testing.
+11. Explicitly cancel automatic rollback.
+
+Unchanged configurations do not trigger installation, rollback
+scheduling or unnecessary service restarts.
+
+### Automatic recovery
+
+Recovery is implemented through host-local scripts and a transient
+systemd timer. Recovery does not depend on controller availability,
+SSH connectivity or external network services.
+
+The rollback mechanism preserves both existing configuration files and
+the absence of previously unconfigured files.
+
+Arming, installation, restoration and acceptance operations share an
+exclusive lock to prevent conflicting execution.
+
+Automatic rollback remains armed until an administrator explicitly
+accepts the deployed configuration.
+
+### Deployment verification
+
+The deployment mechanism has been exercised through both disabled
+configuration rehearsals and active firewall enforcement.
+
+Verification included:
+
+- Native IPv4 and IPv6 rule compilation.
+- Rejection of installation without armed recovery.
+- Rejection of unexpected production configuration changes.
+- Independent timer-triggered restoration.
+- Byte-for-byte recovery of previous configuration.
+- Authorized administrative and monitoring connectivity.
+- Rejection of unauthorized guest management connections.
+- Continued operation of hosted applications and network services.
+- Idempotent Ansible execution following acceptance.
+
+Automatic recovery from active firewall enforcement was demonstrated
+without controller intervention.
+
+### Known limitations
+
+- Configuration installation is serialized but is not atomic across
+  multiple Proxmox configuration files.
+- Exclusive locking coordinates deployment helpers but does not prevent
+  independent administrative changes through other interfaces.
+- Transient rollback timers do not survive host reboots.
+- Recovery depends on a functioning host, systemd and Proxmox cluster
+  filesystem.
+- Native compiler integration depends on Proxmox internal Perl APIs.
+- Runtime convergence does not replace independent connectivity testing.
+- Active IPv6 traffic rejection and reboot persistence remain to be
+  verified.
+- Independent console recovery remains an outstanding operational
+  requirement.
+
 ## Roadmap
 
 - [x] OpenTofu provisioning

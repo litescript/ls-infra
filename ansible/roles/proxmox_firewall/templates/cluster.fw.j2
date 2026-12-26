@@ -1,0 +1,7 @@
+# Managed by Ansible - proxmox_firewall
+
+[OPTIONS]
+
+enable: {{ 1 if proxmox_firewall_activate | bool else 0 }}
+policy_in: {{ proxmox_firewall_policy_in }}
+policy_out: {{ proxmox_firewall_policy_out }}
