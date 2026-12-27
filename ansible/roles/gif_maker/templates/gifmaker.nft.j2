@@ -8,6 +8,10 @@ table inet gifmaker_filter {
 
         ip saddr {{ gif_maker_proxy_source_ipv4 }} tcp dport {{ gif_maker_listen_port }} counter accept
 
+{% if gif_maker_monitor_source_ipv4 | length > 0 %}
+        ip saddr {{ gif_maker_monitor_source_ipv4 }} tcp dport {{ gif_maker_listen_port }} counter accept
+{% endif %}
+
         tcp dport {{ gif_maker_listen_port }} counter drop
     }
 }

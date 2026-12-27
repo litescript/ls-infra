@@ -2,3 +2,9 @@
 - name: Deploy GIF Maker application
   ansible.builtin.include_tasks: deploy.yml
   when: gif_maker_deploy | bool
+
+- name: Manage GIF Maker firewall independently
+  ansible.builtin.import_tasks: firewall.yml
+  tags:
+    - never
+    - gif_maker_firewall

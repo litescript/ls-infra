@@ -265,56 +265,8 @@
     group: root
     mode: '0644'
 
-- name: Validate GIF Maker proxy source
-  ansible.builtin.assert:
-    that:
-      - gif_maker_proxy_source_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
-    fail_msg: "GIF Maker requires an explicit IPv4 proxy source"
-
-- name: Ensure nftables configuration directory exists
-  ansible.builtin.file:
-    path: /etc/nftables.d
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Deploy GIF Maker firewall rules
-  ansible.builtin.template:
-    src: gifmaker.nft.j2
-    dest: /etc/nftables.d/gifmaker.nft
-    owner: root
-    group: root
-    mode: '0644'
-  notify: Reload GIF Maker firewall
-
-- name: Deploy persistent nftables configuration
-  ansible.builtin.template:
-    src: nftables.conf.j2
-    dest: /etc/nftables.conf
-    owner: root
-    group: root
-    mode: '0644'
-    validate: "/usr/sbin/nft -c -f %s"
-  notify: Reload GIF Maker firewall
-
-- name: Validate complete nftables ruleset
-  ansible.builtin.command:
-    argv:
-      - /usr/sbin/nft
-      - -c
-      - -f
-      - /etc/nftables.conf
-  changed_when: false
-
-- name: Ensure nftables service is enabled and running
-  ansible.builtin.systemd_service:
-    name: nftables.service
-    enabled: true
-    state: started
-
-- name: Apply pending firewall configuration changes
-  ansible.builtin.meta: flush_handlers
+- name: Configure GIF Maker firewall
+  ansible.builtin.import_tasks: firewall.yml
 
 - name: Manage GIF Maker application activation
   ansible.builtin.systemd_service:

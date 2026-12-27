@@ -44,3 +44,5 @@ gif_maker_dependencies_dir: "/var/cache/gifmaker/dependencies-{{ gif_maker_sourc
 gif_maker_output_retention: 7d
 
 gif_maker_proxy_source_ipv4: ""
+
+gif_maker_monitor_source_ipv4: ""
