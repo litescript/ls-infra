@@ -77,13 +77,13 @@ maintainable wherever practical.
 
 | Document | Responsibility |
 |---|---|
-| [Architecture](docs/architecture.md) | Management model, services and security boundaries |
-| [Provisioning](docs/provisioning.md) | OpenTofu, image construction and secure enrollment |
-| [Configuration](docs/configuration.md) | Prerequisites, environment setup and playbooks |
+| [Architecture](docs/architecture.md) | Management model, services, and security boundaries |
+| [Provisioning](docs/provisioning.md) | OpenTofu, image construction, and secure enrollment |
+| [Configuration](docs/configuration.md) | Prerequisites, environment setup, and playbooks |
 | [Security](docs/security.md) | Operational safeguards and firewall recovery |
 | [Backup and recovery](docs/backup-recovery.md) | Guest and file-level protection and recovery |
 | [Notifications](docs/notifications.md) | Monitoring integration and notification delivery |
-| [Project status](docs/status.md) | Acceptance evidence, limitations and roadmap |
+| [Project status](docs/status.md) | Acceptance evidence, limitations, and roadmap |
 
 Sensitive environment details and operational incident records are maintained
 separately from public documentation.
